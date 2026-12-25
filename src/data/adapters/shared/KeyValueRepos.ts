@@ -15,22 +15,29 @@ const randomId = () =>
 
 /** Anonymous per-install id until Firebase Auth exists. */
 export class LocalAuthRepo implements AuthRepo {
-  private user: AuthUser | null = null;
+  private user: Promise<AuthUser> | null = null;
 
   constructor(
     private readonly storage: PlayerRepo,
     private readonly makeId: () => string = randomId,
   ) {}
 
-  async ensureUser(): Promise<AuthUser> {
-    if (this.user) return this.user;
+  /** Calls share one promise, so two callers on the first launch get the same uid. */
+  ensureUser(): Promise<AuthUser> {
+    this.user ??= this.loadOrCreate().catch((e: unknown) => {
+      this.user = null; // let the next call try again
+      throw e;
+    });
+    return this.user;
+  }
+
+  private async loadOrCreate(): Promise<AuthUser> {
     let uid = await this.storage.load(UID_KEY);
     if (!uid) {
       uid = this.makeId();
       await this.storage.save(UID_KEY, uid);
     }
-    this.user = { uid, isAnonymous: true };
-    return this.user;
+    return { uid, isAnonymous: true };
   }
 }
 

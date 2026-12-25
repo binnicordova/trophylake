@@ -92,6 +92,23 @@ describe('resolveEconomy (remote overrides)', () => {
     expect(e.gearTierCosts).toEqual([0, 100, 300]);
   });
 
+  it('ignores values that would break progression', () => {
+    const broken = { xpCurveBase: 0, seasonXpPerTier: 0, xpCurveExponent: 0, maxLevel: 0, gearTierCosts: [100, 200] };
+    const e = resolveEconomy(broken);
+    expect(e).toEqual(ECONOMY);
+    expect(seasonTierForXp(0, e)).toBe(0);
+    expect(xpForLevel(1, e)).toBe(0);
+    expect(levelForXp(ECONOMY.catchXp, e)).toBe(1);
+
+    expect(resolveEconomy({ xpCurveExponent: 0.5 }).xpCurveExponent).toBe(ECONOMY.xpCurveExponent);
+    expect(resolveEconomy({ maxLevel: 12.5 }).maxLevel).toBe(ECONOMY.maxLevel);
+    expect(resolveEconomy({ gearTierCosts: [300, 0, 100] }).gearTierCosts).toEqual([0, 100, 300]);
+
+    // The boundaries are still allowed.
+    const edge = resolveEconomy({ xpCurveExponent: 1, maxLevel: 1, xpCurveBase: 0.5, seasonXpPerTier: 1 });
+    expect(edge).toMatchObject({ xpCurveExponent: 1, maxLevel: 1, xpCurveBase: 0.5, seasonXpPerTier: 1 });
+  });
+
   it('never mutates the bundled defaults', () => {
     const e = resolveEconomy({ rarityMultiplier: { common: 9 } });
     e.gearTierCosts.push(1);

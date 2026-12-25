@@ -41,6 +41,12 @@ describe('SeasonRepo', () => {
     expect(parseSeasonConfig(JSON.stringify({ ...s2, speciesIds: [] }))).toBeNull();
     expect(parseSeasonConfig(JSON.stringify({ ...s2, pad: 'x'.repeat(51 * 1024) }))).toBeNull();
   });
+
+  it('caps the payload in UTF-8 bytes, not characters', () => {
+    // 'é' is one UTF-16 unit and two UTF-8 bytes: 26K characters, 52 KB.
+    expect(parseSeasonConfig(JSON.stringify({ ...s2, pad: 'é'.repeat(26 * 1024) }))).toBeNull();
+    expect(parseSeasonConfig(JSON.stringify({ ...s2, pad: 'é'.repeat(1024) }))?.id).toBe('s2');
+  });
 });
 
 describe('AnalyticsRepo / CrashRepo buffers', () => {
@@ -79,6 +85,25 @@ describe('AuthRepo / DailyStatsRepo / CommerceRepo', () => {
     const b = await new LocalAuthRepo(storage, () => 'anon_2').ensureUser();
     expect(a).toEqual({ uid: 'anon_1', isAnonymous: true });
     expect(b.uid).toBe('anon_1');
+  });
+
+  it('creates one uid when first-launch calls overlap', async () => {
+    const storage = new MemoryPlayerRepo();
+    const makeId = jest.fn().mockReturnValueOnce('anon_1').mockReturnValueOnce('anon_2');
+    const auth = new LocalAuthRepo(storage, makeId);
+    const [a, b] = await Promise.all([auth.ensureUser(), auth.ensureUser()]);
+    expect(a.uid).toBe('anon_1');
+    expect(b.uid).toBe('anon_1');
+    expect(makeId).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries after a failed uid read', async () => {
+    const storage = new MemoryPlayerRepo();
+    const load = jest.spyOn(storage, 'load').mockRejectedValueOnce(new Error('read failed'));
+    const auth = new LocalAuthRepo(storage, () => 'anon_1');
+    await expect(auth.ensureUser()).rejects.toThrow('read failed');
+    expect((await auth.ensureUser()).uid).toBe('anon_1');
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it('records Today\'s Lake attempts per UTC day', async () => {

@@ -58,6 +58,8 @@ export function createDebugBridge(deps: { store: GameStore; enabled: () => boole
     if (!deps.enabled()) return { ok: false, error: 'debug bridge is off' };
     switch (command.type) {
       case 'grant_coins':
+        // Before the save loads, `merge` would put the saved coins back over the grant.
+        if (!deps.store.getState().hydrated) return { ok: false, error: 'save not loaded' };
         deps.store.getState().grantCoins(command.amount);
         return { ok: true };
       case 'set_date_seed':

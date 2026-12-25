@@ -1,9 +1,36 @@
 import { MemoryPlayerRepo } from '../data/adapters/stub/stubs';
 import { ECONOMY } from '../config/economy';
 import { createDebugBridge, parseDebugCommand } from '../debug/bridge';
-import { createGameStore, SAVE_KEY } from './gameStore';
+import { createGameStore, initialSave, SAVE_KEY, SAVE_VERSION } from './gameStore';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
+
+/** Keeps every value written, and can fail its reads. */
+class RecordingRepo extends MemoryPlayerRepo {
+  readonly writes: string[] = [];
+  failLoad = false;
+
+  override async load(key: string) {
+    if (this.failLoad) throw new Error('read failed');
+    return super.load(key);
+  }
+
+  override async save(key: string, value: string) {
+    this.writes.push(value);
+    return super.save(key, value);
+  }
+}
+
+const SAVED_COINS = 900;
+const savedGame = (version = SAVE_VERSION) =>
+  JSON.stringify({ state: { ...initialSave(), coins: SAVED_COINS, xp: 40 }, version });
+
+/** A repo that already holds a 900-coin save, with no writes recorded yet. */
+const repoWithSave = (version?: number) => {
+  const repo = new RecordingRepo();
+  repo.data.set(SAVE_KEY, savedGame(version));
+  return repo;
+};
 
 describe('game store', () => {
   it('starts with the economy defaults and hydrates', async () => {
@@ -49,14 +76,84 @@ describe('game store', () => {
     expect(store.getState().gear).toEqual({ rod: 2, reel: 0, lure: 0, boat: 0 });
     expect(store.getState().catchesTotal).toBe(0);
   });
+
+  it.each([0, SAVE_VERSION + 1])('keeps a save written with version %i', async (version) => {
+    const repo = repoWithSave(version);
+    const store = createGameStore(repo);
+    await flush();
+    expect(store.getState()).toMatchObject({ hydrated: true, coins: SAVED_COINS, xp: 40 });
+    expect(JSON.parse(repo.data.get(SAVE_KEY)!)).toMatchObject({ state: { coins: SAVED_COINS }, version: SAVE_VERSION });
+  });
+
+  it('writes nothing until the save has loaded', async () => {
+    const repo = repoWithSave();
+    const store = createGameStore(repo);
+    store.getState().setScreen('home'); // what HomeScreen does on mount
+    expect(store.getState().hydrated).toBe(false);
+    expect(repo.writes).toEqual([]);
+
+    await flush();
+    expect(store.getState()).toMatchObject({ hydrated: true, coins: SAVED_COINS });
+    expect(repo.writes.length).toBeGreaterThan(0);
+    for (const write of repo.writes) expect(JSON.parse(write).state.coins).toBe(SAVED_COINS); // never the defaults
+  });
+
+  it('hydrates after a failed read and leaves the save on disk alone', async () => {
+    const repo = repoWithSave();
+    repo.failLoad = true;
+    const onLoadError = jest.fn();
+    const store = createGameStore(repo, { onLoadError });
+    await flush();
+    expect(store.getState().hydrated).toBe(true);
+    expect(onLoadError).toHaveBeenCalledWith(expect.objectContaining({ message: 'read failed' }));
+
+    store.getState().grantCoins(10);
+    await flush();
+    expect(repo.writes).toEqual([]);
+    expect(repo.data.get(SAVE_KEY)).toBe(savedGame());
+  });
+
+  it('starts fresh, and saves again, when the save is not JSON', async () => {
+    const repo = new RecordingRepo();
+    repo.data.set(SAVE_KEY, '{"state":{"coins":9');
+    const store = createGameStore(repo);
+    await flush();
+    expect(store.getState()).toMatchObject({ hydrated: true, coins: ECONOMY.startingCoins });
+    store.getState().grantCoins(10);
+    await flush();
+    expect(JSON.parse(repo.data.get(SAVE_KEY)!).state.coins).toBe(ECONOMY.startingCoins + 10);
+  });
+
+  it('coerces saved counters to whole numbers', async () => {
+    const repo = new MemoryPlayerRepo();
+    const state = { coins: '7', xp: -5, catchesTotal: 'lots', gear: { rod: 2.7, reel: null }, lastCatch: 'fish' };
+    await repo.save(SAVE_KEY, JSON.stringify({ state, version: SAVE_VERSION }));
+    const store = createGameStore(repo);
+    await flush();
+    expect(store.getState()).toMatchObject({ coins: 7, xp: 0, catchesTotal: 0, lastCatch: null });
+    expect(store.getState().gear).toEqual({ rod: 2, reel: 0, lure: 0, boat: 0 });
+    store.getState().grantCoins(3);
+    expect(store.getState().coins).toBe(10);
+  });
 });
 
 describe('debug bridge', () => {
-  const setup = (enabled = true) => {
+  const setup = async (enabled = true) => {
     const store = createGameStore(new MemoryPlayerRepo());
     const bridge = createDebugBridge({ store, enabled: () => enabled, now: () => new Date('2027-01-18T10:00:00Z') });
+    await flush();
     return { store, bridge };
   };
+
+  it('refuses to grant coins before the save has loaded', async () => {
+    const repo = repoWithSave();
+    const store = createGameStore(repo);
+    const bridge = createDebugBridge({ store, enabled: () => true });
+    expect(bridge.run({ type: 'grant_coins', amount: 500 })).toEqual({ ok: false, error: 'save not loaded' });
+    await flush();
+    expect(bridge.run({ type: 'grant_coins', amount: 500 })).toEqual({ ok: true });
+    expect(store.getState().coins).toBe(SAVED_COINS + 500);
+  });
 
   it('parses deep-link commands', () => {
     expect(parseDebugCommand({ cmd: 'grant_coins', amount: '500' })).toEqual({ type: 'grant_coins', amount: 500 });
@@ -68,8 +165,8 @@ describe('debug bridge', () => {
     expect(parseDebugCommand({ cmd: 'rm -rf' })).toBeNull();
   });
 
-  it('reports state and runs commands', () => {
-    const { bridge } = setup();
+  it('reports state and runs commands', async () => {
+    const { bridge } = await setup();
     bridge.setFpsSource(() => 59.6);
     expect(bridge.run({ type: 'grant_coins', amount: 500 })).toEqual({ ok: true });
     expect(bridge.run({ type: 'set_date_seed', dateKey: '20270201' })).toEqual({ ok: true });
@@ -78,8 +175,8 @@ describe('debug bridge', () => {
     expect(bridge.dateKey()).toBe('20270118');
   });
 
-  it('force bite reaches the fishing loop when a line is in the water', () => {
-    const { bridge } = setup();
+  it('force bite reaches the fishing loop when a line is in the water', async () => {
+    const { bridge } = await setup();
     expect(bridge.run({ type: 'force_bite' })).toEqual({ ok: false, error: 'no line in the water' });
     const bite = jest.fn();
     const off = bridge.onForceBite(bite);
@@ -88,8 +185,8 @@ describe('debug bridge', () => {
     off();
   });
 
-  it('does nothing when the bridge is off', () => {
-    const { bridge, store } = setup(false);
+  it('does nothing when the bridge is off', async () => {
+    const { bridge, store } = await setup(false);
     expect(bridge.run({ type: 'grant_coins', amount: 500 })).toEqual({ ok: false, error: 'debug bridge is off' });
     expect(store.getState().coins).toBe(ECONOMY.startingCoins);
   });

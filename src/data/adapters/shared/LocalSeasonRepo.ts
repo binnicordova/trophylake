@@ -5,9 +5,12 @@ import { SEASON_1 } from '../../../config/season1';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
+/** UTF-8 size of a string. A UTF-16 unit is at least one byte, so `length` is a lower bound. */
+const utf8Bytes = (s: string) => new TextEncoder().encode(s).length;
+
 /** Validates a `season_config_json` payload. Returns null for anything malformed. */
 export function parseSeasonConfig(json: string): SeasonConfig | null {
-  if (!json || json.length > SEASON_CONFIG_MAX_BYTES) return null;
+  if (!json || json.length > SEASON_CONFIG_MAX_BYTES || utf8Bytes(json) > SEASON_CONFIG_MAX_BYTES) return null;
   let raw: unknown;
   try {
     raw = JSON.parse(json);

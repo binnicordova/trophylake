@@ -46,6 +46,17 @@ export type Economy = {
 
 const isFiniteNonNegative = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
+/** Tighter rules for numbers where a non-negative value can still break progression. */
+const RULES: Partial<Record<keyof Economy, (v: number) => boolean>> = {
+  maxLevel: (v) => Number.isInteger(v) && v >= 1,
+  // 0 puts everyone at maxLevel.
+  xpCurveBase: (v) => v > 0,
+  // Below 1, later levels cost less than earlier ones; 0 makes level 1 cost XP (0^0 = 1).
+  xpCurveExponent: (v) => v >= 1,
+  // 0 gives a NaN season tier.
+  seasonXpPerTier: (v) => v > 0,
+};
+
 /**
  * Applies remote overrides (e.g. the `economy` block of `season_config_json`). Unknown keys and
  * invalid values are ignored, so a bad remote payload can never break progression.
@@ -70,13 +81,13 @@ export function resolveEconomy(overrides?: unknown): Economy {
       }
     } else if (key === 'gearTierCosts') {
       if (Array.isArray(value) && value.length > 0 && value.every(isFiniteNonNegative)) {
-        base.gearTierCosts = [...(value as number[])].sort((a, b) => a - b);
+        const costs = [...(value as number[])].sort((a, b) => a - b);
+        if (costs[0] === 0) base.gearTierCosts = costs; // the starter tier stays free
       }
-    } else if (isFiniteNonNegative(value)) {
+    } else if (isFiniteNonNegative(value) && (RULES[key]?.(value) ?? true)) {
       (base as Record<string, unknown>)[key] = value;
     }
   }
-  if (base.maxLevel < 1) base.maxLevel = 1;
   return base;
 }
 

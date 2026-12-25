@@ -1,7 +1,7 @@
 // Game state lives in one Zustand store (spec §9), not in app-wide Context. Per-frame values
 // (fps, the reel's line tension, camera orbit) live in refs or module objects, never here.
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
-import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 import { ECONOMY, levelForXp, type GearSlot, type Rarity } from '../config/economy';
 import type { PlayerRepo } from '../data/PlayerRepo';
 import type { DateKey } from '../data/types';
@@ -54,18 +54,46 @@ export const initialSave = (): SaveData => ({
   catchesTotal: 0,
 });
 
-const toStorage = (repo: PlayerRepo): StateStorage => ({
-  getItem: (key) => repo.load(key),
-  setItem: (key, value) => repo.save(key, value),
-  removeItem: (key) => repo.remove(key),
-});
-
 const whole = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
+
+/** A saved counter as a whole number ≥ 0. Missing or non-numeric values give `fallback`. */
+const savedCount = (value: unknown, fallback: number) => {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) ? whole(n) : fallback;
+};
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 export type GameStore = UseBoundStore<StoreApi<GameState>>;
 
-export function createGameStore(repo: PlayerRepo): GameStore {
-  const useStore = create<GameState>()(
+export interface GameStoreOptions {
+  /** Called when the save can't be read. The store then runs on the defaults and saves nothing this session. */
+  onLoadError?: (error: unknown) => void;
+}
+
+export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}): GameStore {
+  // persist writes on every `set`, so an action that runs before the save has loaded (HomeScreen's
+  // setScreen on mount) would put the defaults over it. Writes therefore wait for hydration. After a
+  // failed read they stay off for the session, so the save on disk is still there on the next launch.
+  let writable = false;
+
+  const storage: PersistStorage<SaveData> = {
+    // async, so hydration always finishes after `create` returns (onRehydrateStorage uses useStore).
+    getItem: async (key) => {
+      const raw = await repo.load(key); // a rejection is a read error: writes stay off
+      if (raw === null) return null;
+      try {
+        return JSON.parse(raw) as StorageValue<SaveData>;
+      } catch {
+        // A save that isn't JSON can never load. Treat it as no save so the player can save again.
+        return null;
+      }
+    },
+    setItem: (key, value) => (writable ? repo.save(key, JSON.stringify(value)) : undefined),
+    removeItem: (key) => repo.remove(key),
+  };
+
+  const useStore: GameStore = create<GameState>()(
     persist(
       (set, get) => ({
         ...initialSave(),
@@ -89,7 +117,7 @@ export function createGameStore(repo: PlayerRepo): GameStore {
       {
         name: SAVE_KEY,
         version: SAVE_VERSION,
-        storage: createJSONStorage(() => toStorage(repo)),
+        storage,
         partialize: (s): SaveData => ({
           coins: s.coins,
           xp: s.xp,
@@ -97,17 +125,34 @@ export function createGameStore(repo: PlayerRepo): GameStore {
           lastCatch: s.lastCatch,
           catchesTotal: s.catchesTotal,
         }),
-        // Fill in fields added after the save was written, so old saves keep loading.
+        // A save written with another SAVE_VERSION loads as is, and `merge` fills in and checks the
+        // fields. Without a `migrate`, zustand drops any save whose version differs.
+        migrate: (persisted) => persisted as SaveData,
+        // Fill in fields added after the save was written, so old saves keep loading, and coerce the
+        // counters so a corrupt save can't turn coins into a string.
         merge: (persisted, current) => {
-          const saved = (persisted ?? {}) as Partial<SaveData>;
-          return { ...current, ...saved, gear: { ...current.gear, ...saved.gear } };
+          const saved: Record<string, unknown> = isObject(persisted) ? persisted : {};
+          const savedGear: Record<string, unknown> = isObject(saved.gear) ? saved.gear : {};
+          const gear = { ...current.gear };
+          for (const slot of Object.keys(gear) as GearSlot[]) gear[slot] = savedCount(savedGear[slot], gear[slot]);
+          return {
+            ...current,
+            coins: savedCount(saved.coins, current.coins),
+            xp: savedCount(saved.xp, current.xp),
+            catchesTotal: savedCount(saved.catchesTotal, current.catchesTotal),
+            gear,
+            lastCatch: isObject(saved.lastCatch) || saved.lastCatch === null ? (saved.lastCatch as CatchRecord | null) : current.lastCatch,
+          };
+        },
+        // Runs once the read settles, on success and on error.
+        onRehydrateStorage: () => (_state, error) => {
+          writable = !error;
+          useStore.setState({ hydrated: true }); // writes the loaded save back, unless the read failed
+          if (error) options.onLoadError?.(error);
         },
       },
     ),
   );
-  const markHydrated = () => useStore.setState({ hydrated: true });
-  if (useStore.persist.hasHydrated()) markHydrated();
-  else useStore.persist.onFinishHydration(markHydrated);
   return useStore;
 }
 

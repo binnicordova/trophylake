@@ -14,6 +14,7 @@ export function DebugScreen() {
   const params = useLocalSearchParams();
   const insets = useSafeAreaInsets();
   const coins = useGameStore((s) => s.coins); // re-render when coins change
+  const hydrated = useGameStore((s) => s.hydrated);
   const [, setTick] = useState(0);
   const enabled = debugBridge.isEnabled();
   const paramsKey = JSON.stringify(params);
@@ -24,10 +25,12 @@ export function DebugScreen() {
     return () => clearInterval(id);
   }, []);
 
+  // A cold-start deep link lands here before AsyncStorage answers, so wait for the save to load.
   useEffect(() => {
+    if (!hydrated) return;
     const command = parseDebugCommand(JSON.parse(paramsKey) as Record<string, string>);
     if (command) debugBridge.run(command);
-  }, [paramsKey]);
+  }, [paramsKey, hydrated]);
 
   if (!enabled) {
     return (
