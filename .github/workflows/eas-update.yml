@@ -1,0 +1,79 @@
+name: EAS Update
+
+# Merge to main  -> OTA update on the `preview` channel.
+# Push a v* tag  -> OTA update on the `production` channel.
+# Requires the EXPO_TOKEN repository secret (see docs/release.md). Without it the job is skipped.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+concurrency:
+  group: eas-update-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: eas update
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      CHANNEL: ${{ startsWith(github.ref, 'refs/tags/v') && 'production' || 'preview' }}
+    steps:
+      - name: Skip when EXPO_TOKEN is not configured
+        if: env.EXPO_TOKEN == ''
+        run: echo "::warning::EXPO_TOKEN secret is not set; skipping EAS Update. See docs/release.md."
+
+      - uses: actions/checkout@v4
+        if: env.EXPO_TOKEN != ''
+
+      - uses: actions/setup-node@v4
+        if: env.EXPO_TOKEN != ''
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: expo/expo-github-action@v8
+        if: env.EXPO_TOKEN != ''
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install
+        if: env.EXPO_TOKEN != ''
+        run: npm ci
+
+      - name: Test
+        if: env.EXPO_TOKEN != ''
+        run: npm run test --if-present -- --ci
+
+      # A production update only reaches phones whose binary has the same fingerprint.
+      # Fail loudly instead of publishing an update that no installed build can receive.
+      # `shell: bash` adds `-o pipefail`, so a failing fingerprint or eas command fails the step.
+      - name: Check a production build exists for this runtime
+        if: env.EXPO_TOKEN != '' && env.CHANNEL == 'production'
+        shell: bash
+        run: |
+          RUNTIME=$(npx expo-updates fingerprint:generate --platform android | jq -er .hash)
+          if ! [[ "$RUNTIME" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not compute the Android fingerprint (got '$RUNTIME')."
+            exit 1
+          fi
+          COUNT=$(eas build:list --platform android --build-profile production --status finished \
+            --runtime-version "$RUNTIME" --limit 1 --json --non-interactive | jq -e length)
+          if ! [[ "$COUNT" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::No finished production build has runtime $RUNTIME, so this update would reach nobody. Ship a new store build first, or tag from the release branch of the live binary (docs/release.md)."
+            exit 1
+          fi
+          echo "Runtime $RUNTIME matches a finished production build."
+
+      - name: Publish update
+        if: env.EXPO_TOKEN != ''
+        run: |
+          MSG="${GITHUB_REF_NAME}@${GITHUB_SHA::7} $(git log -1 --pretty=%s)"
+          eas update --channel "$CHANNEL" --platform android --message "$MSG" --non-interactive
