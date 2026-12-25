@@ -1,0 +1,76 @@
+# Architecture
+
+The rules here come from `mvp-spec` §9 (Tech rules). If this file and the spec disagree, the spec wins.
+
+## Layers
+```
+src/app/       Expo Router routes. Thin: each one renders a src/ui/screens component.
+src/ui/        Screens and components (2D UI over the 3D scene).
+src/scene/     The three.js / R3F scene: meshes, the render loop and the render rules.
+src/game/      Pure game logic: the seeded RNG, Today's Lake, fish generation and the reel.
+src/state/     The Zustand store (game state), persisted through PlayerRepo.
+src/config/    Economy numbers, remote config defaults and bundled seasons.
+src/data/      The repository layer: the only code that talks to vendor SDKs, storage or the OS.
+src/debug/     The debug bridge for QA and Maestro.
+```
+**Imports point downwards only:** app → ui → scene, game, state → config, data.
+
+- `game/` and `config/` stay pure: no React and no vendor SDKs, so Jest covers them fully.
+- ESLint enforces two of these rules:
+  - **Route files:** `src/app/**` may not import `data`, `game`, `scene` or `react-native`.
+  - **Vendor SDKs:** they may only be imported from `src/data/adapters/**` (next section).
+
+## Repository layer (`src/data/`)
+Each concern has an **interface** in `src/data/*.ts`:
+
+`AuthRepo`, `PlayerRepo`, `SeasonRepo`, `DailyStatsRepo`, `ShareRepo`, `ConfigRepo`, `AnalyticsRepo`, `CrashRepo`, `CommerceRepo` and `UpdatesRepo`.
+
+The rest of the app imports only these interfaces and `getRepos()` from `src/data`.
+
+| Adapter set | Where | When |
+|---|---|---|
+| **Local** | `adapters/local/` | The default in Expo Go: AsyncStorage, expo-sharing and RN Share, and an Expo Go UpdatesRepo |
+| **Shared** | `adapters/shared/` | Vendor-free and used by every set: `LocalConfigRepo` (bundled defaults), `LocalSeasonRepo` (validates `season_config_json`), `FakeDoorCommerce`, buffered Analytics and Crash repos |
+| **Stub** | `adapters/stub/` | In memory, for Jest and Maestro (`EXPO_PUBLIC_REPOS=stub`) |
+| **Firebase** | later | When a Firebase project exists. It replaces Auth, Analytics, Crash, Config and DailyStats behind the same interfaces |
+
+**More on the repositories:**
+- **Analytics and crash** log to the console and to an on-device ring buffer, which the debug viewer (`/debug`) shows. Analytics counts events against the budget of 40 per daily player per day.
+- **Commerce is a fake door.** `FakeDoorCommerce` lists the Tackle Box Starter ($4.99) and the season pass, records taps, and never charges or grants anything.
+- **Config:** every remote config key has a bundled default in `src/config/remoteDefaults.ts`, so the app runs offline on defaults alone.
+
+**Enforcement.** The ESLint `no-restricted-imports` rule in `eslint.config.js` blocks these imports outside `src/data/adapters/**`:
+- Firebase and RevenueCat;
+- AsyncStorage, sqlite, secure-store and file-system;
+- sharing, updates, store-review, notifications, tracking-transparency and view-shot.
+
+`npm run lint:selftest` proves the rule fires (and doesn't misfire), and CI fails on any violation. To add a vendor SDK, add it to `VENDOR_SDKS` and wrap it in an adapter.
+
+## State and economy
+- **Game state lives in one Zustand store** (`src/state/gameStore.ts`), not in app-wide Context. It's persisted through `PlayerRepo` as a versioned save, and migrations go in the store.
+- **Per-frame values never go in the store:** fps, camera, line tension and anything else that changes every frame. They live in refs or module-level objects (for example `src/scene/frameStats.ts`), which the UI polls.
+- **Economy numbers live in `src/config/economy.ts`.** Remote overrides come from `ConfigRepo`, and the progression curve has unit tests.
+- **Randomness that must match across devices** uses the seeded RNG in `src/game/rng.ts` (mulberry32, 32-bit integer math). It never uses `Math.random`. The same UTC date gives the same lake and fish everywhere, and tests cover that.
+
+## 3D render rules (`src/scene/`)
+| Rule | How |
+|---|---|
+| About 100 draw calls or fewer | One `InstancedMesh` per prop kind. The home lake is 10 calls. The HUD shows `calls` |
+| Pixel ratio ≤ 2 | R3F native always renders at `PixelRatio.get()`, so `LakeCanvas` renders a smaller GL view and scales it up (`renderPolicy.canvasScale`) |
+| 60 fps cap | `frameloop="never"`, with `CappedDriver` calling `advance()` at most 60 times a second (90/120 Hz screens don't double the work) |
+| No frames when inactive | `AppState` other than `active` unmounts the driver. The background costs 0 frames |
+| Resume insurance | `canvas_remount_on_resume` (remote config, off by default) remounts the Canvas on resume |
+| Look | Flat-shaded `MeshLambertMaterial`, vertex and instance colours, no textures, procedural primitives |
+| Palette | 8 colours per water, in `PALETTE_ROLES` order (`src/scene/palette.ts`), so a new season is a palette swap |
+| Geometry | Drawn **non-indexed** (`toNonIndexed()`). Flat shading shares no vertices, and the Android emulator's GL dropped indexed instanced draws |
+| three import | Metro aliases `three` to `three/build/three.module.js` (`metro.config.js`), so there's one copy of three |
+
+**Budget target** (Samsung SM-A266M and the emulator): aim for 60 fps, and never drop below 30. Check with the dev fps HUD or the `TL_FPS` log lines. The `perf_sample` analytics event (fps_avg, fps_p5, device_tier, quality_level, once per session) is defined in `src/data/types.ts`; the scene starts sending it with the analytics build.
+
+## Debug bridge (`src/debug/`)
+- **When it's on:** always in dev. In release builds, only when remote config `debug_bridge_enabled` is true.
+- **Snapshot:** screen, coins, last catch, fps and the date key.
+- **Commands:** `force_bite`, `set_date_seed` and `grant_coins`. They arrive through the `/debug` deep link, or through `__trophyDebug` in the JS console in dev.
+
+## Updates and releases
+See `docs/release.md`: OTA first, a fingerprint runtime, and a new store build only for native changes.
