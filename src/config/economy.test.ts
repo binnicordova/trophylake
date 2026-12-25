@@ -1,0 +1,107 @@
+import { ECONOMY, gearTierCost, levelForXp, releaseXp, resolveEconomy, seasonTierForXp, sellValue, xpForLevel } from './economy';
+
+describe('progression curve', () => {
+  it('starts at level 1 with 0 XP', () => {
+    expect(xpForLevel(1)).toBe(0);
+    expect(levelForXp(0)).toBe(1);
+  });
+
+  it('matches the documented values', () => {
+    expect(xpForLevel(2)).toBe(100);
+    expect(xpForLevel(5)).toBe(800);
+    expect(xpForLevel(10)).toBe(2700);
+  });
+
+  it('is strictly increasing and each level costs more than the last', () => {
+    let prevTotal = -1;
+    let prevStep = 0;
+    for (let level = 1; level <= ECONOMY.maxLevel; level += 1) {
+      const total = xpForLevel(level);
+      expect(total).toBeGreaterThan(prevTotal);
+      if (level > 2) expect(total - prevTotal).toBeGreaterThanOrEqual(prevStep);
+      prevStep = total - prevTotal;
+      prevTotal = total;
+    }
+  });
+
+  it('levelForXp inverts xpForLevel and caps at maxLevel', () => {
+    for (let level = 1; level <= ECONOMY.maxLevel; level += 1) {
+      expect(levelForXp(xpForLevel(level))).toBe(level);
+      if (level > 1) expect(levelForXp(xpForLevel(level) - 1)).toBe(level - 1);
+    }
+    expect(levelForXp(Number.MAX_SAFE_INTEGER)).toBe(ECONOMY.maxLevel);
+  });
+
+  it('reaches level 2 within the first session (about 10 catches)', () => {
+    expect(xpForLevel(2)).toBeLessThanOrEqual(ECONOMY.catchXp * 10);
+  });
+});
+
+describe('rewards', () => {
+  it('sell value grows with weight and rarity', () => {
+    expect(sellValue(4.2, 'common')).toBe(22);
+    expect(sellValue(4.2, 'rare')).toBeGreaterThan(sellValue(4.2, 'uncommon'));
+    expect(sellValue(-3, 'common')).toBe(ECONOMY.sellCoinsBase);
+  });
+
+  it('release gives goodwill XP', () => {
+    expect(releaseXp(2)).toBe(25);
+    expect(releaseXp(0)).toBe(ECONOMY.releaseXpBase);
+  });
+
+  it('gear tiers get more expensive and tier 0 is free', () => {
+    expect(gearTierCost(0)).toBe(0);
+    for (let t = 1; t < ECONOMY.gearTierCosts.length; t += 1) {
+      expect(gearTierCost(t)!).toBeGreaterThan(gearTierCost(t - 1)!);
+    }
+    expect(gearTierCost(99)).toBeUndefined();
+  });
+
+  it('season tiers cap at the pass length', () => {
+    expect(seasonTierForXp(0)).toBe(0);
+    expect(seasonTierForXp(250)).toBe(2);
+    expect(seasonTierForXp(1e9)).toBe(ECONOMY.seasonPassTiers);
+  });
+
+  it('Today\'s Lake gives 5 attempts', () => {
+    expect(ECONOMY.todaysLakeAttempts).toBe(5);
+  });
+});
+
+describe('resolveEconomy (remote overrides)', () => {
+  it('returns the bundled numbers with no overrides', () => {
+    expect(resolveEconomy()).toEqual(ECONOMY);
+    expect(resolveEconomy('garbage')).toEqual(ECONOMY);
+  });
+
+  it('applies valid overrides and ignores invalid ones', () => {
+    const e = resolveEconomy({
+      catchXp: 20,
+      sellCoinsPerLb: -1,
+      todaysLakeAttempts: 'many',
+      unknownKey: 5,
+      rarityMultiplier: { rare: 4, legendary: Number.NaN },
+      gearTierCosts: [0, 300, 100],
+    });
+    expect(e.catchXp).toBe(20);
+    expect(e.sellCoinsPerLb).toBe(ECONOMY.sellCoinsPerLb);
+    expect(e.todaysLakeAttempts).toBe(5);
+    expect(e).not.toHaveProperty('unknownKey');
+    expect(e.rarityMultiplier.rare).toBe(4);
+    expect(e.rarityMultiplier.legendary).toBe(ECONOMY.rarityMultiplier.legendary);
+    expect(e.gearTierCosts).toEqual([0, 100, 300]);
+  });
+
+  it('never mutates the bundled defaults', () => {
+    const e = resolveEconomy({ rarityMultiplier: { common: 9 } });
+    e.gearTierCosts.push(1);
+    expect(ECONOMY.rarityMultiplier.common).toBe(1);
+    expect(ECONOMY.gearTierCosts).toHaveLength(6);
+  });
+
+  it('a steeper remote curve changes levels consistently', () => {
+    const e = resolveEconomy({ xpCurveBase: 200 });
+    expect(xpForLevel(2, e)).toBe(200);
+    expect(levelForXp(199, e)).toBe(1);
+  });
+});

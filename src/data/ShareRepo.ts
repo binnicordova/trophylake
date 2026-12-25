@@ -1,0 +1,14 @@
+export type ShareSurface = 'trophy_card' | 'daily_lake_line';
+
+export interface ShareResult {
+  /** False when the share sheet is unavailable (e.g. web) or the user dismissed it. */
+  completed: boolean;
+}
+
+export interface ShareRepo {
+  isAvailable(): Promise<boolean>;
+  /** Shares a local image file (a captured trophy card). */
+  shareImage(fileUri: string, surface: ShareSurface): Promise<ShareResult>;
+  /** Shares plain text (the spoiler-free daily line). */
+  shareText(text: string, surface: ShareSurface): Promise<ShareResult>;
+}

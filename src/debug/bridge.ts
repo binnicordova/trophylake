@@ -1,0 +1,115 @@
+// Debug bridge for QA and Maestro (spec §9): dev-only, or behind the `debug_bridge_enabled` flag.
+// It reports the game state and accepts a few commands. Maestro drives it through a deep link:
+//   exp://127.0.0.1:8081/--/debug?cmd=grant_coins&amount=500
+//   trophylake://debug?cmd=set_date_seed&date=20270118
+import type { DateKey } from '../data/types';
+import { dateKeyUtc } from '../game/rng';
+import type { CatchRecord, GameStore, ScreenName } from '../state/gameStore';
+
+export type DebugCommand =
+  | { type: 'force_bite' }
+  | { type: 'set_date_seed'; dateKey: DateKey | null }
+  | { type: 'grant_coins'; amount: number };
+
+export interface DebugSnapshot {
+  enabled: boolean;
+  screen: ScreenName;
+  coins: number;
+  lastCatch: CatchRecord | null;
+  fps: number;
+  /** The Today's Lake seed in use (the override, or today's UTC date). */
+  dateKey: DateKey;
+}
+
+export type DebugResult = { ok: true } | { ok: false; error: string };
+
+const DATE_KEY = /^\d{8}$/;
+const MAX_GRANT = 1_000_000;
+
+/** Parses deep-link query params into a command. Returns null when there's no valid command. */
+export function parseDebugCommand(params: Record<string, string | string[] | undefined>): DebugCommand | null {
+  const one = (k: string) => {
+    const v = params[k];
+    return Array.isArray(v) ? v[0] : v;
+  };
+  switch (one('cmd')) {
+    case 'force_bite':
+      return { type: 'force_bite' };
+    case 'grant_coins': {
+      const amount = Number(one('amount') ?? '100');
+      return Number.isInteger(amount) && amount > 0 && amount <= MAX_GRANT ? { type: 'grant_coins', amount } : null;
+    }
+    case 'set_date_seed': {
+      const date = one('date');
+      if (!date || date === 'today') return { type: 'set_date_seed', dateKey: null };
+      return DATE_KEY.test(date) ? { type: 'set_date_seed', dateKey: date } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+export function createDebugBridge(deps: { store: GameStore; enabled: () => boolean; now?: () => Date }) {
+  const biteListeners = new Set<() => void>();
+  let fpsSource: () => number = () => 0;
+  let lastResult: DebugResult | null = null;
+
+  const execute = (command: DebugCommand): DebugResult => {
+    if (!deps.enabled()) return { ok: false, error: 'debug bridge is off' };
+    switch (command.type) {
+      case 'grant_coins':
+        deps.store.getState().grantCoins(command.amount);
+        return { ok: true };
+      case 'set_date_seed':
+        deps.store.getState().setDateSeedOverride(command.dateKey);
+        return { ok: true };
+      case 'force_bite':
+        // The bite system (Build 2) subscribes with onForceBite.
+        if (biteListeners.size === 0) return { ok: false, error: 'no line in the water' };
+        biteListeners.forEach((fn) => fn());
+        return { ok: true };
+    }
+  };
+
+  const dateKey = (): DateKey => deps.store.getState().dateSeedOverride ?? dateKeyUtc((deps.now ?? (() => new Date()))());
+
+  return {
+    isEnabled: () => deps.enabled(),
+
+    snapshot(): DebugSnapshot {
+      const s = deps.store.getState();
+      return {
+        enabled: deps.enabled(),
+        screen: s.screen,
+        coins: s.coins,
+        lastCatch: s.lastCatch,
+        fps: Math.round(fpsSource()),
+        dateKey: dateKey(),
+      };
+    },
+
+    run(command: DebugCommand): DebugResult {
+      lastResult = execute(command);
+      return lastResult;
+    },
+
+    /** Result of the most recent command, for the debug viewer. */
+    lastResult: () => lastResult,
+
+    /** The fishing loop registers here so QA can force a bite. Returns an unsubscribe function. */
+    onForceBite(listener: () => void): () => void {
+      biteListeners.add(listener);
+      return () => biteListeners.delete(listener);
+    },
+
+    /** The 3D scene registers its fps sampler (a ref read, never store state). */
+    setFpsSource(source: () => number): void {
+      fpsSource = source;
+    },
+
+    /** Today's Lake seed in use. Game code reads this instead of the clock directly. */
+    dateKey,
+  };
+}
+
+export type DebugBridge = ReturnType<typeof createDebugBridge>;
