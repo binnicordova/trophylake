@@ -32,5 +32,14 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Lint
+        run: npm run lint
+
+      - name: Lint rule self-test (vendor SDKs only in src/data/adapters, thin routes)
+        run: npm run lint:selftest
+
+      - name: Test
+        run: npm test -- --ci
+
       - name: Expo Doctor
         run: npm run doctor
