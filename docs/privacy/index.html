@@ -83,9 +83,12 @@
     <p>
       When the app starts, it checks Expo's update service (<code>u.expo.dev</code>, operated by Expo / 650 Industries,
       Inc.) for a newer version of the game's code and downloads it if available. This request contains technical
-      information needed to deliver the right update, such as the app version, the platform and an update channel, and,
-      like any internet request, your IP address is visible to that service. It contains no personal information from the
-      app. See <a href="https://expo.dev/privacy">Expo's privacy policy</a>.
+      information needed to deliver the right update, such as the app version, the platform and an update channel. It also
+      includes a random installation identifier that the update library creates when the app is installed. Expo uses it to
+      deliver updates reliably and to count how many installs have received an update. This identifier is not your
+      advertising ID or a hardware ID, is not linked to your name or any account, and is deleted when you clear the app's
+      storage or uninstall the app. Like any internet request, your IP address is visible to that service. The request
+      contains no other personal information from the app. See <a href="https://expo.dev/privacy">Expo's privacy policy</a>.
     </p>
     <p>
       The app is distributed through Google Play, which handles downloads under
