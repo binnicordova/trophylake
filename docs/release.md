@@ -1,0 +1,60 @@
+# Releasing Trophy Lake
+
+Trophy Lake is **OTA-first**: most changes reach players as EAS Updates without a store review. A new store binary is built only when the native layer changes. Seasons ship as **data** (`season_config_json` in remote config) where possible, so a new season needs neither.
+
+- EAS project: `@llaapp/trophylake`. Android package `com.binnicordova.trophylake`.
+- Channels: `preview` (internal APK builds, QA) and `production` (Google Play builds).
+- `runtimeVersion: { "policy": "fingerprint" }`: the runtime is a hash of the native project. An update only installs on binaries with the same fingerprint, so a JS update can never reach an older binary that lacks a native module it needs.
+- Android `versionCode` lives on EAS (`appVersionSource: remote`) and auto-increments on every production build. `expo.version` in `app.json` is the user-visible version name.
+- Signing: EAS-managed upload keystore (remote credentials). Google Play App Signing holds the app signing key.
+- Free tier only: no paid EAS plan and no payment method. Cloud builds use the free queue.
+
+## Decision rule: OTA update or new store build?
+
+| Change | Ship as |
+| --- | --- |
+| JS/TS code, styles, copy, economy numbers, palettes, procedural meshes, images bundled by Metro | **OTA update** |
+| Bug fix in JS | **OTA update** |
+| A new season or event (`season_config_json`, remote config) | **Remote config** (data), or an **OTA update** if it needs new JS |
+| Add/upgrade/remove a package with native code (`npx expo install …` of a native module) | **New store build** |
+| `app.json` native config: plugins, permissions (`blockedPermissions` too), icon, adaptive icon, splash, package, scheme, orientation | **New store build** |
+| Expo SDK / React Native upgrade | **New store build** |
+| Anything that changes what the store listing, Data safety or privacy policy says (for example turning on Firebase Analytics) | Update those first, then ship (either way) |
+
+When unsure, compare fingerprints: `HOME=/Users/binnicordova NODE_USE_ENV_PROXY=1 npx expo-updates fingerprint:generate --platform android` (or `eas fingerprint:compare`) against the latest production build's runtime version on expo.dev. A different fingerprint means a new store build. The fingerprint policy makes this safe even if someone forgets: an update with a new fingerprint simply doesn't reach old binaries.
+
+Don't use OTA updates to add behaviour that store review would need to approve (Google Play policy on dynamic code).
+
+## Automated OTA (GitHub Actions, `.github/workflows/eas-update.yml`)
+
+- **Merge to `main`** → `eas update --channel preview` (Android). QA tests it on the preview APK.
+- **Push a tag `v*`** (for example `git tag v1.0.1 && git push origin v1.0.1`) → `eas update --channel production`. Before publishing, the job checks that a finished production build has the same runtime (fingerprint) as the tagged commit. If none does, or if the fingerprint or the EAS query fails, the job fails without publishing.
+- Needs the repository secret **`EXPO_TOKEN`**. Without it the workflow is skipped with a warning.
+  Founder step: expo.dev → Account settings → **Access tokens → Create token** (`github-actions-trophylake`), then GitHub → `binnicordova/trophylake` → Settings → Secrets and variables → Actions → **New repository secret** `EXPO_TOKEN`.
+
+Rollback: `eas update:republish --group <previous-group-id>` on the same channel, or `eas update:rollback`.
+
+### When `main` is ahead of the live binary
+
+Once a native change merges to `main`, `main` has a new fingerprint, and updates published from `main` only reach the **next** store build. To ship a JS-only fix to the live binary in the meantime, publish from a release branch cut at the commit that binary was built from (`git switch -c release/1.0 <live-build-commit>`), cherry-pick the JS-only fix, check that `fingerprint:generate` still equals the live runtime, push the branch and tag on it. Seasonly's `docs/release.md` has the full command sequence.
+
+## New store build (native changes)
+
+Cloud builds on the free tier (no local Gradle; disk is tight):
+
+```sh
+HOME=/Users/binnicordova NODE_USE_ENV_PROXY=1 eas build -p android --profile preview --non-interactive      # sideload APK for QA
+HOME=/Users/binnicordova NODE_USE_ENV_PROXY=1 eas build -p android --profile production --non-interactive   # AAB for Google Play
+```
+
+The **first** upload of a new Android app must be manual in Play Console. After the founder adds a Google Play service-account key to EAS credentials:
+
+```sh
+HOME=/Users/binnicordova NODE_USE_ENV_PROXY=1 eas submit -p android --profile production --latest --non-interactive
+```
+
+The `submit.production` profile uploads to the **production** track as a **draft**; a human publishes it in Play Console.
+
+## Store metadata
+
+The privacy policy is `docs/privacy/index.html`, served by GitHub Pages at https://binnicordova.github.io/trophylake/privacy/. Share links go through https://binnicordova.github.io/trophylake/go/share/ (redirect to the Play listing with `referrer=utm_source%3Dshare`).

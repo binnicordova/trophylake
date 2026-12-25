@@ -36,6 +36,15 @@
       ],
       "expo-status-bar",
       "expo-sharing"
-    ]
+    ],
+    "owner": "llaapp",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }
