@@ -43,3 +43,8 @@ yarn-error.*
 # local
 .env
 dist-check/
+
+# release credentials (Play service-account keys, EAS credential files); never commit
+*service-account*.json
+google-play-*.json
+credentials.json
