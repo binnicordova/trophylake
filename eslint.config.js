@@ -3,8 +3,8 @@ const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
 
 // Spec §9 "Repository layer": vendor SDKs live only in src/data/adapters/**.
-// Everything else talks to the interfaces in src/data/ (see docs/architecture.md).
-// Keep this list in sync with docs/architecture.md "Vendor SDKs".
+// Everything else talks to the interfaces in src/data/. This list is the source of truth:
+// add a new vendor SDK here when you add its adapter, and a case to scripts/lint-selftest.js.
 const VENDOR_SDKS = [
   'firebase',
   'firebase/*',
@@ -45,6 +45,8 @@ module.exports = defineConfig([
   },
   {
     // Route files stay thin: they render a src/ui/screens component and nothing else.
+    // `**/data` (not only `**/data/**`) also catches folder-index imports such as
+    // `../data`, `../../data` and `@/data`.
     files: ['src/app/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
@@ -53,7 +55,20 @@ module.exports = defineConfig([
           patterns: [
             vendorRule,
             {
-              group: ['**/data/**', '**/game/**', '**/scene/**', 'react-native', 'react-native-*'],
+              group: [
+                '**/data',
+                '**/data/**',
+                '**/game',
+                '**/game/**',
+                '**/scene',
+                '**/scene/**',
+                'react-native',
+                'react-native-*',
+                'three',
+                'three/*',
+                '@react-three/*',
+                'expo-gl',
+              ],
               message: 'Route files stay thin: render a src/ui/screens component.',
             },
           ],

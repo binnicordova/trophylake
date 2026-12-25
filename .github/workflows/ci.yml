@@ -35,7 +35,7 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Lint rule self-test (vendor SDKs only in src/data/adapters)
+      - name: Lint rule self-test (vendor SDKs only in src/data/adapters, thin routes)
         run: npm run lint:selftest
 
       - name: Test
