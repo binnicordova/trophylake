@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getRepos, type BufferedEntry } from '../../data';
 import { debugBridge, parseDebugCommand, type DebugCommand } from '../../debug';
 import { useGameStore } from '../../state';
+import { colors } from '../theme';
 
 /**
  * Debug viewer + bridge endpoint. Shows the bridge snapshot and the analytics and crash buffers.
@@ -102,9 +103,9 @@ function Btn({ label, onPress }: { label: string; onPress: () => void }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fdf0d5', paddingHorizontal: 12 },
-  h1: { fontSize: 22, fontWeight: '800', color: '#1d3b2a', marginBottom: 8 },
-  h2: { fontSize: 16, fontWeight: '700', color: '#1d3b2a', marginBottom: 4 },
-  mono: { fontFamily: 'monospace', fontSize: 11, color: '#1d3b2a', marginBottom: 4 },
+  h1: { fontSize: 22, fontWeight: '800', color: colors.ink, marginBottom: 8 },
+  h2: { fontSize: 16, fontWeight: '700', color: colors.ink, marginBottom: 4 },
+  mono: { fontFamily: 'monospace', fontSize: 11, color: colors.ink, marginBottom: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 8 },
   btn: { backgroundColor: '#3E8E41', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8 },
   btnText: { color: 'white', fontWeight: '700', fontSize: 12 },
