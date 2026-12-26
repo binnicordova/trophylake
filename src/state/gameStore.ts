@@ -16,7 +16,7 @@ import {
 } from '../config/economy';
 import type { PlayerRepo } from '../data/PlayerRepo';
 import type { DateKey } from '../data/types';
-import type { Fish } from '../game/fish';
+import { isFish, type Fish } from '../game/fish';
 
 export const SAVE_KEY = 'trophylake.save';
 /** v2 adds the collection and the line gear slot; `merge` fills both in for v1 saves. */
@@ -108,14 +108,7 @@ export interface GameStoreOptions {
 }
 
 const isKeptFish = (v: unknown): v is KeptFish =>
-  isObject(v) &&
-  typeof v.id === 'string' &&
-  typeof v.keptAt === 'number' &&
-  isObject(v.fish) &&
-  typeof v.fish.speciesId === 'string' &&
-  typeof v.fish.weightLb === 'number' &&
-  typeof v.fish.lengthCm === 'number' &&
-  isObject(v.fish.genes);
+  isObject(v) && typeof v.id === 'string' && v.id.length > 0 && typeof v.keptAt === 'number' && Number.isFinite(v.keptAt) && isFish(v.fish);
 
 /** The saved collection, minus entries that aren't fish, deduplicated by id. */
 function savedCollection(value: unknown): KeptFish[] | null {
@@ -174,7 +167,8 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
           // Saves never shrink the collection, even past a lowered remote capacity.
           if (choice === 'keep' && s.collection.length >= economy.collectionCapacity) return null;
           const reward = catchReward(fish, choice, economy);
-          const n = s.catchesTotal + 1;
+          // The collection length floor keeps ids unique even if a corrupt save reset the counter.
+          const n = Math.max(s.catchesTotal, s.collection.length) + 1;
           const record: CatchRecord = { speciesId: fish.speciesId, lengthCm: fish.lengthCm, weightLb: fish.weightLb, rarity: fish.rarity, at };
           set({
             lastCatch: record,

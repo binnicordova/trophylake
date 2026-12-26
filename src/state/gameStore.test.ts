@@ -113,7 +113,8 @@ describe('game store', () => {
   });
 
   it('refuses Keep when the collection is full', async () => {
-    const economy = resolveEconomy({ collectionCapacity: 1 });
+    // Remote config can't go below 100 (economy RULES); the store itself still honours any capacity.
+    const economy = { ...resolveEconomy(), collectionCapacity: 1 };
     const store = createGameStore(new MemoryPlayerRepo(), { economy });
     await flush();
     const fish = generateFish(2, 'yellow_perch');
@@ -160,6 +161,41 @@ describe('game store', () => {
     const store = createGameStore(repo);
     await flush();
     expect(store.getState().collection).toEqual([{ ...good, mounted: false }]);
+  });
+
+  it('drops kept fish with broken fields, and keeps unknown species for an OTA rollback', async () => {
+    const repo = new MemoryPlayerRepo();
+    const fish = generateFish(5, 'bluegill');
+    const entry = (id: string, f: unknown, keptAt: unknown = 1) => ({ id, fish: f, keptAt, mounted: false });
+    const future = entry('c3', { ...fish, speciesId: 'future_species' });
+    const state = {
+      ...initialSave(),
+      collection: [
+        entry('c1', { speciesId: 'not_a_species', weightLb: -5, lengthCm: 0, genes: {} }),
+        entry('c2', { ...fish, genes: { ...fish.genes, colors: 7 } }),
+        entry('c4', { ...fish, rarity: 'mythic' }),
+        entry('c5', fish, -Infinity),
+        entry('c6', { ...fish, genes: { ...fish.genes, colors: { ...fish.genes.colors, fin: 'red' } } }),
+        entry('c7', { ...fish, sizeQuantile: 1.5 }),
+        future,
+      ],
+    };
+    await repo.save(SAVE_KEY, JSON.stringify({ state, version: SAVE_VERSION }));
+    const store = createGameStore(repo);
+    await flush();
+    expect(store.getState().collection).toEqual([future]);
+  });
+
+  it('never repeats a kept-fish id when a corrupt save reset the catch counter', async () => {
+    const repo = new MemoryPlayerRepo();
+    const fish = generateFish(9, 'bluegill');
+    const state = { ...initialSave(), catchesTotal: 0, collection: [{ id: `c1-${fish.seed}`, fish, keptAt: 1, mounted: false }] };
+    await repo.save(SAVE_KEY, JSON.stringify({ state, version: SAVE_VERSION }));
+    const store = createGameStore(repo);
+    await flush();
+    store.getState().resolveCatch(fish, 'keep', 2);
+    const ids = store.getState().collection.map((k) => k.id);
+    expect(new Set(ids).size).toBe(2);
   });
 
   it('writes nothing until the save has loaded', async () => {

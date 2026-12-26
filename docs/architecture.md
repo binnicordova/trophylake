@@ -13,7 +13,7 @@ src/config/    Economy numbers, remote config defaults and bundled seasons.
 src/data/      The repository layer: the only code that talks to vendor SDKs, storage or the OS.
 src/debug/     The debug bridge for QA and Maestro.
 ```
-**Imports point downwards only:** app → ui → scene, game, state → config, data.
+**Imports point downwards only:** app → ui → scene, game, state → config, data. `game` is the pure domain core: `scene` and `state` may import it, and it never imports them.
 
 - `game/` and `config/` stay pure: no React and no vendor SDKs, so Jest covers them fully.
 - ESLint enforces two of these rules:

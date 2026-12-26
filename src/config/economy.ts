@@ -77,6 +77,8 @@ const RULES: Partial<Record<keyof Economy, (v: number) => boolean>> = {
   xpCurveExponent: (v) => v >= 1,
   // 0 gives a NaN season tier.
   seasonXpPerTier: (v) => v > 0,
+  // 0 switches off Keep, and spec §2 rules out tiny storage.
+  collectionCapacity: (v) => Number.isInteger(v) && v >= 100,
 };
 
 /**

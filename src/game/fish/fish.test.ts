@@ -6,6 +6,8 @@ import {
   generateFish,
   hslToHex,
   inchesFromCm,
+  isFish,
+  isKnownFish,
   lakeProfile,
   lengthAtQuantile,
   percentileInLake,
@@ -245,3 +247,29 @@ const GOLDEN_BASS_TROPHY: Partial<Fish> = {
     body: { depth: 0.298, girth: 0.181, tail: 'square' },
   },
 };
+
+describe('isFish (save validation)', () => {
+  const fish = generateFish(11, 'bluegill');
+
+  it('accepts generated fish of every species', () => {
+    for (const id of Object.keys(SPECIES)) expect(isFish(generateFish(4, id))).toBe(true);
+    expect(isFish(JSON.parse(JSON.stringify(fish)))).toBe(true);
+  });
+
+  it('rejects empty genes, an unknown rarity and bad numbers', () => {
+    expect(isFish({ ...fish, genes: {} })).toBe(false);
+    expect(isFish({ ...fish, rarity: 'mythic' })).toBe(false);
+    expect(isFish({ ...fish, weightLb: -1 })).toBe(false);
+    expect(isFish({ ...fish, lengthCm: Number.NaN })).toBe(false);
+    expect(isFish({ ...fish, seed: '7' })).toBe(false);
+    expect(isFish({ ...fish, genes: { ...fish.genes, body: { ...fish.genes.body, tail: 3 } } })).toBe(false);
+    expect(isFish(null)).toBe(false);
+  });
+
+  it('keeps an unknown species as a fish, but not as a known one', () => {
+    const future = { ...fish, speciesId: 'future_species' };
+    expect(isFish(future)).toBe(true);
+    expect(isKnownFish(future)).toBe(false);
+    expect(isKnownFish(fish)).toBe(true);
+  });
+});

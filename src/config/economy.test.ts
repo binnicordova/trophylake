@@ -157,6 +157,10 @@ describe('resolveEconomy (remote overrides)', () => {
 
     expect(resolveEconomy({ xpCurveExponent: 0.5 }).xpCurveExponent).toBe(ECONOMY.xpCurveExponent);
     expect(resolveEconomy({ maxLevel: 12.5 }).maxLevel).toBe(ECONOMY.maxLevel);
+    expect(resolveEconomy({ collectionCapacity: 0 }).collectionCapacity).toBe(ECONOMY.collectionCapacity);
+    expect(resolveEconomy({ collectionCapacity: 99 }).collectionCapacity).toBe(ECONOMY.collectionCapacity);
+    expect(resolveEconomy({ collectionCapacity: 250.5 }).collectionCapacity).toBe(ECONOMY.collectionCapacity);
+    expect(resolveEconomy({ collectionCapacity: 1000 }).collectionCapacity).toBe(1000);
     expect(resolveEconomy({ gearTierCosts: [300, 0, 100] }).gearTierCosts).toEqual([0, 100, 300]);
 
     // The boundaries are still allowed.
