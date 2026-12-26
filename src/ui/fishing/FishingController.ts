@@ -24,6 +24,7 @@ import {
 } from '../../game/fishing';
 import type { FishPhase, TensionZone } from '../../game/reel';
 import type { FishingRuntime } from '../../scene';
+import { markPerf } from '../../scene/frameStats';
 import { haptic, playCueHaptic } from './haptics';
 
 export interface HudSnapshot {
@@ -114,6 +115,7 @@ export class FishingController implements FishingRuntime {
       next.castIndex === p.castIndex
     )
       return;
+    markPerf(`publish:${next.phase}/${next.zone}/${next.fishPhase}`);
     this.snap = next;
     this.listeners.forEach((fn) => fn());
   }
@@ -121,6 +123,7 @@ export class FishingController implements FishingRuntime {
   private apply(step: { state: FishingState; cues: FishingCue[] }) {
     this.state = step.state;
     for (const cue of step.cues) {
+      markPerf(`cue:${cue}`);
       playCueHaptic(cue);
       if (cue === 'landed' && step.state.phase === 'landed') this.deps.onLanded(step.state.fish);
       this.deps.onCue?.(cue, step.state);
@@ -163,6 +166,7 @@ export class FishingController implements FishingRuntime {
   }
 
   setHolding(holding: boolean) {
+    markPerf(holding ? 'press' : 'release');
     this.holding = holding;
   }
 

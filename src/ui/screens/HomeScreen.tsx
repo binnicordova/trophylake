@@ -7,7 +7,7 @@ import { SEASON_1 } from '../../config/season1';
 import { getRepos } from '../../data';
 import { debugBridge } from '../../debug';
 import { dateKeyUtc } from '../../game/rng';
-import { FishingRig, frameStats, LakeCanvas, LakeScene, MAX_DPR, recentFrameTimes, toScenePalette, type FightFrameStats, type ScenePalette } from '../../scene';
+import { FishingRig, frameStats, LakeCanvas, LakeScene, MAX_DPR, perfMarks, recentFrameTimes, toScenePalette, type FightFrameStats, type ScenePalette } from '../../scene';
 import { useGameStore } from '../../state';
 import { FpsHud } from '../components/FpsHud';
 import { FishingController } from '../fishing/FishingController';
@@ -80,6 +80,10 @@ export function HomeScreen() {
     const p = controller.snapshot().phase;
     return p === 'casting' || p === 'waiting';
   });
+
+  useEffect(() => {
+    perfMarks.on = showDebug; // debug-only marks that explain slow fight frames
+  }, [showDebug]);
 
   useEffect(() => {
     useGameStore.getState().setScreen('home');

@@ -12,7 +12,7 @@ import type { Fish } from '../../game/fish';
 import { runAt } from '../../game/reel';
 import type { CastTarget, FishingState } from '../../game/fishing';
 import { FishModel } from '../fish';
-import { summarizeFrameTimes, type FpsSummary } from '../frameStats';
+import { markPerf, marksNear, perfMarks, summarizeFrameTimes, type FpsSummary } from '../frameStats';
 import {
   bobberAt,
   bobberDip,
@@ -45,6 +45,8 @@ export interface FightFrameStats extends FpsSummary {
   /** Draw calls and triangles of the last frame of the fight (gl.info.render). */
   calls: number;
   triangles: number;
+  /** Debug: the slowest frames of the fight, with the perf marks next to each. */
+  slow?: { ms: number; marks: string[] }[];
 }
 
 export interface FishingRigProps {
@@ -155,7 +157,7 @@ interface RigFrame {
   splashAt: number;
   /** Frames drawn so far, up to the warm-up count. */
   warm: number;
-  fight: { times: number[]; last: number; speciesId: string } | null;
+  fight: { times: number[]; ends: number[]; last: number; speciesId: string } | null;
 }
 
 interface RigFrameArgs {
@@ -174,27 +176,42 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
   const { clock, gl, size } = three;
   const camera = three.camera as THREE.PerspectiveCamera;
   const prevPhase = runtime.state.phase;
+  const tickStart = perfMarks.on ? performance.now() : 0;
   runtime.tick(delta);
+  if (perfMarks.on) {
+    const ms = performance.now() - tickStart;
+    if (ms > 4) markPerf(`tick:${Math.round(ms)}ms`);
+  }
   const s = runtime.state;
   const now = clock.elapsedTime;
   const k = follow(delta, 3.2);
 
   // Fight-only frame times, so the device report measures the hooked fish with the wiggle running.
-  if (s.phase === 'fighting') {
+  // Only collected when someone listens (debug builds).
+  if (s.phase === 'fighting' && onFight) {
     const t = performance.now();
-    if (!frame.fight) frame.fight = { times: [], last: t, speciesId: s.fish.speciesId };
+    if (!frame.fight) frame.fight = { times: [], ends: [], last: t, speciesId: s.fish.speciesId };
     else {
       frame.fight.times.push(t - frame.fight.last);
+      frame.fight.ends.push(t);
       frame.fight.last = t;
     }
   } else if (frame.fight) {
     const done = frame.fight;
     frame.fight = null;
+    const slow = perfMarks.on
+      ? done.times
+          .map((ms, i) => ({ ms, i }))
+          .sort((a, b) => b.ms - a.ms)
+          .slice(0, 6)
+          .map(({ ms, i }) => ({ ms: Math.round(ms), marks: marksNear(done.ends[i] as number, ms) }))
+      : undefined;
     onFight?.({
       ...summarizeFrameTimes(done.times),
       speciesId: done.speciesId,
       calls: gl.info.render.calls,
       triangles: gl.info.render.triangles,
+      slow,
     });
   }
   if (prevPhase === 'casting' && s.phase !== 'casting') frame.splashAt = now;
