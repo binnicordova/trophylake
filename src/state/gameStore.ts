@@ -2,12 +2,25 @@
 // (fps, the reel's line tension, camera orbit) live in refs or module objects, never here.
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
-import { ECONOMY, levelForXp, type GearSlot, type Rarity } from '../config/economy';
+import {
+  catchReward,
+  ECONOMY,
+  levelForXp,
+  nextGearCost,
+  resolveEconomy,
+  type CatchChoice,
+  type CatchReward,
+  type Economy,
+  type GearSlot,
+  type Rarity,
+} from '../config/economy';
 import type { PlayerRepo } from '../data/PlayerRepo';
 import type { DateKey } from '../data/types';
+import type { Fish } from '../game/fish';
 
 export const SAVE_KEY = 'trophylake.save';
-export const SAVE_VERSION = 1;
+/** v2 adds the collection and the line gear slot; `merge` fills both in for v1 saves. */
+export const SAVE_VERSION = 2;
 
 export interface CatchRecord {
   speciesId: string;
@@ -16,6 +29,16 @@ export interface CatchRecord {
   rarity: Rarity;
   /** Milliseconds since epoch. */
   at: number;
+}
+
+/** A fish in the collection. The generated values are stored, so a generator change never alters it. */
+export interface KeptFish {
+  id: string;
+  fish: Fish;
+  /** Milliseconds since epoch. */
+  keptAt: number;
+  /** Mounted on the cabin wall as a trophy. */
+  mounted: boolean;
 }
 
 export type ScreenName = 'home' | 'debug' | (string & {});
@@ -27,6 +50,7 @@ export interface SaveData {
   gear: Record<GearSlot, number>;
   lastCatch: CatchRecord | null;
   catchesTotal: number;
+  collection: KeptFish[];
 }
 
 export interface GameState extends SaveData {
@@ -40,7 +64,16 @@ export interface GameState extends SaveData {
   /** Returns false (and changes nothing) when the player can't afford it. */
   spendCoins(amount: number): boolean;
   addXp(amount: number): void;
-  recordCatch(record: CatchRecord): void;
+  /**
+   * Lands a fish and applies the player's choice: Keep (collection), Release (goodwill XP) or Sell
+   * (coins). Every catch also gives catch XP. Returns null, changing nothing, when Keep is chosen
+   * and the collection is full.
+   */
+  resolveCatch(fish: Fish, choice: CatchChoice, at?: number): CatchReward | null;
+  /** Buys the next tier of `slot` with coins. False (and nothing changes) if maxed or unaffordable. */
+  buyGear(slot: GearSlot): boolean;
+  /** Mounts a kept fish on the cabin wall. False if it isn't in the collection. */
+  mountTrophy(id: string): boolean;
   setScreen(screen: ScreenName): void;
   setDateSeedOverride(dateKey: DateKey | null): void;
   resetSave(): void;
@@ -49,9 +82,10 @@ export interface GameState extends SaveData {
 export const initialSave = (): SaveData => ({
   coins: ECONOMY.startingCoins,
   xp: 0,
-  gear: { rod: 0, reel: 0, lure: 0, boat: 0 },
+  gear: { rod: 0, reel: 0, line: 0, lure: 0, boat: 0 },
   lastCatch: null,
   catchesTotal: 0,
+  collection: [],
 });
 
 const whole = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
@@ -69,9 +103,35 @@ export type GameStore = UseBoundStore<StoreApi<GameState>>;
 export interface GameStoreOptions {
   /** Called when the save can't be read. The store then runs on the defaults and saves nothing this session. */
   onLoadError?: (error: unknown) => void;
+  /** Economy with remote overrides applied. Defaults to the bundled numbers. */
+  economy?: Economy;
+}
+
+const isKeptFish = (v: unknown): v is KeptFish =>
+  isObject(v) &&
+  typeof v.id === 'string' &&
+  typeof v.keptAt === 'number' &&
+  isObject(v.fish) &&
+  typeof v.fish.speciesId === 'string' &&
+  typeof v.fish.weightLb === 'number' &&
+  typeof v.fish.lengthCm === 'number' &&
+  isObject(v.fish.genes);
+
+/** The saved collection, minus entries that aren't fish, deduplicated by id. */
+function savedCollection(value: unknown): KeptFish[] | null {
+  if (!Array.isArray(value)) return null;
+  const seen = new Set<string>();
+  const out: KeptFish[] = [];
+  for (const entry of value) {
+    if (!isKeptFish(entry) || seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    out.push({ ...entry, mounted: entry.mounted === true });
+  }
+  return out;
 }
 
 export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}): GameStore {
+  const economy = options.economy ?? resolveEconomy();
   // persist writes on every `set`, so an action that runs before the save has loaded (HomeScreen's
   // setScreen on mount) would put the defaults over it. Writes therefore wait for hydration. After a
   // failed read they stay off for the session, so the save on disk is still there on the next launch.
@@ -109,7 +169,35 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
           return true;
         },
         addXp: (amount) => set((s) => ({ xp: s.xp + whole(amount) })),
-        recordCatch: (record) => set((s) => ({ lastCatch: record, catchesTotal: s.catchesTotal + 1 })),
+        resolveCatch: (fish, choice, at = Date.now()) => {
+          const s = get();
+          // Saves never shrink the collection, even past a lowered remote capacity.
+          if (choice === 'keep' && s.collection.length >= economy.collectionCapacity) return null;
+          const reward = catchReward(fish, choice, economy);
+          const n = s.catchesTotal + 1;
+          const record: CatchRecord = { speciesId: fish.speciesId, lengthCm: fish.lengthCm, weightLb: fish.weightLb, rarity: fish.rarity, at };
+          set({
+            lastCatch: record,
+            catchesTotal: n,
+            coins: s.coins + reward.coins,
+            xp: s.xp + reward.xp,
+            collection: choice === 'keep' ? [...s.collection, { id: `c${n}-${fish.seed}`, fish, keptAt: at, mounted: false }] : s.collection,
+          });
+          return reward;
+        },
+        buyGear: (slot) => {
+          const s = get();
+          const cost = nextGearCost(slot, s.gear[slot], economy);
+          if (cost === undefined || s.coins < cost) return false;
+          set({ coins: s.coins - cost, gear: { ...s.gear, [slot]: s.gear[slot] + 1 } });
+          return true;
+        },
+        mountTrophy: (id) => {
+          const s = get();
+          if (!s.collection.some((k) => k.id === id)) return false;
+          set({ collection: s.collection.map((k) => (k.id === id ? { ...k, mounted: true } : k)) });
+          return true;
+        },
         setScreen: (screen) => set({ screen }),
         setDateSeedOverride: (dateKey) => set({ dateSeedOverride: dateKey }),
         resetSave: () => set(initialSave()),
@@ -124,6 +212,7 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
           gear: s.gear,
           lastCatch: s.lastCatch,
           catchesTotal: s.catchesTotal,
+          collection: s.collection,
         }),
         // A save written with another SAVE_VERSION loads as is, and `merge` fills in and checks the
         // fields. Without a `migrate`, zustand drops any save whose version differs.
@@ -142,6 +231,7 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
             catchesTotal: savedCount(saved.catchesTotal, current.catchesTotal),
             gear,
             lastCatch: isObject(saved.lastCatch) || saved.lastCatch === null ? (saved.lastCatch as CatchRecord | null) : current.lastCatch,
+            collection: savedCollection(saved.collection) ?? current.collection,
           };
         },
         // Runs once the read settles, on success and on error.
