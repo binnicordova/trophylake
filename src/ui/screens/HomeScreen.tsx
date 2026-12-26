@@ -1,22 +1,59 @@
 import { Link, useIsFocused } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { catchReward, gearStats, type CatchChoice } from '../../config/economy';
 import { SEASON_1 } from '../../config/season1';
 import { getRepos } from '../../data';
 import { debugBridge } from '../../debug';
-import { frameStats, LakeCanvas, LakeScene, toScenePalette, type ScenePalette } from '../../scene';
+import { FishingRig, frameStats, LakeCanvas, LakeScene, toScenePalette, type FightFrameStats, type ScenePalette } from '../../scene';
 import { useGameStore } from '../../state';
 import { FpsHud } from '../components/FpsHud';
+import { FishingController } from '../fishing/FishingController';
+import { FishingHud } from '../fishing/FishingHud';
+import { COPY } from '../fishing/hudModel';
 import { colors } from '../theme';
 
-// Home: the low-poly lake (concern 6). The cast and reel controls are 2D UI over it (Build 2).
+const TOAST_MS = 2400;
+
+/** A fresh seed per app launch (the debug bridge's set-seed command replays one). */
+const newSessionSeed = () => Math.floor(Date.now() / 1000) >>> 0;
+
+// Home: the dock at the lake, ready to fish at once (design §4 screen 01: no title screen). The
+// 3D rig follows the cast, the bite and the fight; the HUD is 2D over it.
 export function HomeScreen() {
   const coins = useGameStore((s) => s.coins);
+  const pending = useGameStore((s) => s.pendingCatch?.fish ?? null);
+  const tutorialNext = useGameStore((s) => s.hydrated && s.catchesTotal === 0);
   const insets = useSafeAreaInsets();
   const [palette, setPalette] = useState<ScenePalette>(() => toScenePalette(SEASON_1.palette));
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showDebug = debugBridge.isEnabled();
   const focused = useIsFocused(); // the lake stops rendering while /debug (or any screen) is on top
+
+  const [controller] = useState(() => {
+    const sessionSeed = newSessionSeed();
+    return new FishingController({
+      context: () => {
+        const s = useGameStore.getState();
+        return { sessionSeed, gear: gearStats(s.gear), tutorial: s.catchesTotal === 0 };
+      },
+      canCast: () => {
+        const s = useGameStore.getState();
+        return s.hydrated && s.pendingCatch === null;
+      },
+      onLanded: (fish) => {
+        useGameStore.getState().landCatch(fish);
+      },
+      autoReel: () => debugBridge.autoReel(),
+      // QA scripts and Maestro follow the loop through logcat.
+      onCue: (cue) => {
+        if (debugBridge.isEnabled()) console.log('TL_CUE ' + cue);
+      },
+    });
+  });
+  const hud = useSyncExternalStore(controller.subscribe, controller.snapshot);
 
   useEffect(() => {
     useGameStore.getState().setScreen('home');
@@ -30,8 +67,50 @@ export function HomeScreen() {
       .catch((e: unknown) => getRepos().crash.recordError(e, { during: 'season_load' }));
     return () => {
       live = false;
+      if (toastTimer.current) clearTimeout(toastTimer.current);
     };
   }, []);
+
+  // Debug bridge: `force_bite` works while the line is in the air or the water.
+  useEffect(() => {
+    if (hud.phase !== 'casting' && hud.phase !== 'waiting') return;
+    return debugBridge.onForceBite(() => {
+      controller.forceBite();
+    });
+  }, [hud.phase, controller]);
+
+  const showToast = useCallback((text: string) => {
+    setToast(text);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+  }, []);
+
+  const firstCatch = useGameStore((s) => s.catchesTotal === 0);
+  const rewardFor = useCallback((choice: CatchChoice) => (pending ? catchReward(pending, choice) : { coins: 0, xp: 0 }), [pending]);
+  const onChoice = useCallback(
+    (choice: CatchChoice) => {
+      const store = useGameStore.getState();
+      if (!store.pendingCatch) return;
+      const reward = store.resolvePendingCatch(choice);
+      if (!reward) {
+        showToast(COPY.collectionFull);
+        return;
+      }
+      showToast(choice === 'keep' ? COPY.kept : choice === 'release' ? COPY.released(reward.xp) : COPY.sold(reward.coins));
+      controller.next();
+    },
+    [controller, showToast],
+  );
+
+  const onFightFrames = useCallback(
+    (stats: FightFrameStats) => {
+      if (showDebug) console.log('TL_FIGHT_FPS ' + JSON.stringify(stats));
+    },
+    [showDebug],
+  );
+
+  const rigFish = pending ?? hud.fish;
+  const fishing = hud.phase !== 'idle' || pending !== null;
 
   return (
     <View style={[styles.root, { backgroundColor: palette.sky }]}>
@@ -43,18 +122,31 @@ export function HomeScreen() {
           if (showDebug) console.log('TL_RESUME ' + JSON.stringify({ remounted, frames: frameStats.framesTotal }));
         }}
       >
-        <LakeScene palette={palette} />
+        <LakeScene palette={palette} orbit={false} />
+        <FishingRig runtime={controller} fish={rigFish} showing={pending !== null} onFightFrames={onFightFrames} />
       </LakeCanvas>
 
-      <View style={[styles.top, { paddingTop: insets.top + 12 }]} pointerEvents="box-none">
-        <Text style={styles.title}>Trophy Lake</Text>
+      <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
+        {!fishing && <Text style={styles.title}>Trophy Lake</Text>}
         <Text testID="home-coins" style={styles.coins}>
           {coins} coins
         </Text>
       </View>
 
+      <FishingHud
+        controller={controller}
+        hud={hud}
+        pending={pending}
+        rewardFor={rewardFor}
+        onChoice={onChoice}
+        toast={toast}
+        firstCatch={firstCatch}
+        tutorialNext={tutorialNext}
+        bottomInset={insets.bottom}
+      />
+
       {showDebug && (
-        <View style={[styles.debugWrap, { paddingBottom: insets.bottom + 16 }]} pointerEvents="box-none">
+        <View style={[styles.debugWrap, { top: insets.top + 64 }]} pointerEvents="box-none">
           <FpsHud />
           <Link href="/debug" style={[styles.debug, { color: palette.wood }]} testID="home-debug-link">
             Debug
@@ -69,7 +161,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   top: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
   title: { fontSize: 30, fontWeight: '800', color: colors.ink },
-  coins: { fontSize: 16, color: colors.ink, marginTop: 4 },
-  debugWrap: { position: 'absolute', left: 12, right: 12, bottom: 0 },
-  debug: { marginTop: 8, fontSize: 14, textDecorationLine: 'underline' },
+  coins: { fontSize: 16, fontWeight: '700', color: colors.ink, marginTop: 4 },
+  debugWrap: { position: 'absolute', left: 8, maxWidth: 230 },
+  debug: { marginTop: 4, fontSize: 14, textDecorationLine: 'underline' },
 });

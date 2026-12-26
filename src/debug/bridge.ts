@@ -9,7 +9,9 @@ import type { CatchRecord, GameStore, ScreenName } from '../state/gameStore';
 export type DebugCommand =
   | { type: 'force_bite' }
   | { type: 'set_date_seed'; dateKey: DateKey | null }
-  | { type: 'grant_coins'; amount: number };
+  | { type: 'grant_coins'; amount: number }
+  /** QA and fps runs: a bot holds the reel whenever the needle is below the sweet spot's centre. */
+  | { type: 'auto_reel'; on: boolean };
 
 export interface DebugSnapshot {
   enabled: boolean;
@@ -39,6 +41,8 @@ export function parseDebugCommand(params: Record<string, string | string[] | und
       const amount = Number(one('amount') ?? '100');
       return Number.isInteger(amount) && amount > 0 && amount <= MAX_GRANT ? { type: 'grant_coins', amount } : null;
     }
+    case 'auto_reel':
+      return { type: 'auto_reel', on: one('on') !== '0' && one('on') !== 'false' };
     case 'set_date_seed': {
       const date = one('date');
       if (!date || date === 'today') return { type: 'set_date_seed', dateKey: null };
@@ -53,6 +57,7 @@ export function createDebugBridge(deps: { store: GameStore; enabled: () => boole
   const biteListeners = new Set<() => void>();
   let fpsSource: () => number = () => 0;
   let lastResult: DebugResult | null = null;
+  let autoReel = false;
 
   const execute = (command: DebugCommand): DebugResult => {
     if (!deps.enabled()) return { ok: false, error: 'debug bridge is off' };
@@ -65,8 +70,11 @@ export function createDebugBridge(deps: { store: GameStore; enabled: () => boole
       case 'set_date_seed':
         deps.store.getState().setDateSeedOverride(command.dateKey);
         return { ok: true };
+      case 'auto_reel':
+        autoReel = command.on;
+        return { ok: true };
       case 'force_bite':
-        // The bite system (Build 2) subscribes with onForceBite.
+        // The fishing loop subscribes with onForceBite while the line is out.
         if (biteListeners.size === 0) return { ok: false, error: 'no line in the water' };
         biteListeners.forEach((fn) => fn());
         return { ok: true };
@@ -108,6 +116,9 @@ export function createDebugBridge(deps: { store: GameStore; enabled: () => boole
     setFpsSource(source: () => number): void {
       fpsSource = source;
     },
+
+    /** Whether the `auto_reel` bot is on (and the bridge is enabled). The reel HUD polls it. */
+    autoReel: () => autoReel && deps.enabled(),
 
     /** Today's Lake seed in use. Game code reads this instead of the clock directly. */
     dateKey,

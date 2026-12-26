@@ -322,6 +322,8 @@ describe('debug bridge', () => {
     expect(parseDebugCommand({ cmd: 'set_date_seed', date: 'today' })).toEqual({ type: 'set_date_seed', dateKey: null });
     expect(parseDebugCommand({ cmd: 'set_date_seed', date: '2027-02-01' })).toBeNull();
     expect(parseDebugCommand({ cmd: 'force_bite' })).toEqual({ type: 'force_bite' });
+    expect(parseDebugCommand({ cmd: 'auto_reel' })).toEqual({ type: 'auto_reel', on: true });
+    expect(parseDebugCommand({ cmd: 'auto_reel', on: '0' })).toEqual({ type: 'auto_reel', on: false });
     expect(parseDebugCommand({ cmd: 'rm -rf' })).toBeNull();
   });
 
