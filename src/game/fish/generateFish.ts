@@ -19,6 +19,7 @@ import {
   type SpeciesTemplate,
   type TailShape,
 } from './species';
+import { clamp } from '../math';
 
 /** Bump when a change here or in species.ts changes what a seed produces. */
 export const FISH_GENERATOR_VERSION = 1;
@@ -62,7 +63,6 @@ export interface GenerateFishOptions {
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const round2 = (v: number) => Math.round(v * 100) / 100;
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
-const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
 /** One independent RNG stream per gene group, so a new roll in one group never shifts the others. */
 const fishRng = (seed: number, stream: string): Rng => createRng(`fish:${seed >>> 0}:${stream}`);

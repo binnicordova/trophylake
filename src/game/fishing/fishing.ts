@@ -16,6 +16,7 @@ import { SEASON_1 } from '../../config/season1';
 import { generateFish, speciesTemplate, type Fish } from '../fish';
 import { initialReelState, setupFight, stepReel, type FightSetup, type ReelState } from '../reel';
 import { createRng } from '../rng';
+import { clamp, finiteOr, lerp } from '../math';
 
 /** What the loop needs from the player's gear: `gearStats()` returns a superset. */
 export type FishingGear = Pick<GearStats, 'zoneBonus' | 'reelSpeed' | 'lineGraceSec' | 'biteWaitScale' | 'sizeBias'>;
@@ -63,9 +64,6 @@ export interface FishingStep {
   cues: FishingCue[];
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const finite = (v: number, fallback: number) => (Number.isFinite(v) ? v : fallback);
 const same = (state: FishingState): FishingStep => ({ state, cues: [] });
 
 export const initialFishingState = (castIndex = 0): FishingState => ({ phase: 'idle', castIndex });
@@ -73,17 +71,17 @@ export const initialFishingState = (castIndex = 0): FishingState => ({ phase: 'i
 /** Maps a swipe to a cast. Null when it's too short (or not upward enough) to count. */
 export function castTargetFor(swipe: Swipe): CastTarget | null {
   const { cast } = FISHING;
-  const up = -finite(swipe.dy, 0);
+  const up = -finiteOr(swipe.dy, 0);
   if (up < cast.minSwipeDp) return null;
   const power = clamp((up - cast.minSwipeDp) / (cast.fullSwipeDp - cast.minSwipeDp), 0, 1);
-  const aimRad = clamp(Math.atan2(finite(swipe.dx, 0), up), -cast.maxAimRad, cast.maxAimRad);
+  const aimRad = clamp(Math.atan2(finiteOr(swipe.dx, 0), up), -cast.maxAimRad, cast.maxAimRad);
   return { power, aimRad, distanceM: lerp(cast.minDistanceM, cast.maxDistanceM, power) };
 }
 
 /** Everything seeded for one cast: the bite wait and the fish that bites. */
 function castRoll(ctx: FishingContext, castIndex: number, target: CastTarget) {
-  const rng = createRng(`cast:${finite(ctx.sessionSeed, 0) >>> 0}:${castIndex}`);
-  const waitSec = rng.range(FISHING.bite.minWaitSec, FISHING.bite.maxWaitSec) * clamp(finite(ctx.gear.biteWaitScale, 1), 0.3, 2);
+  const rng = createRng(`cast:${finiteOr(ctx.sessionSeed, 0) >>> 0}:${castIndex}`);
+  const waitSec = rng.range(FISHING.bite.minWaitSec, FISHING.bite.maxWaitSec) * clamp(finiteOr(ctx.gear.biteWaitScale, 1), 0.3, 2);
   const fishSeed = rng.int(1, 0x7fffffff);
   if (ctx.tutorial) {
     return {
@@ -103,7 +101,7 @@ function castRoll(ctx: FishingContext, castIndex: number, target: CastTarget) {
       break;
     }
   }
-  const sizeBias = finite(ctx.gear.sizeBias, 1) * (1 + FISHING.cast.sizeBonusAtFullPower * target.power);
+  const sizeBias = finiteOr(ctx.gear.sizeBias, 1) * (1 + FISHING.cast.sizeBonusAtFullPower * target.power);
   return { waitSec, fish: generateFish(fishSeed, speciesId, { sizeBias }) };
 }
 
@@ -152,7 +150,7 @@ function biteNow(state: Extract<FishingState, { phase: 'waiting' }>, ctx: Fishin
 
 /** Advances the loop by one frame. `holding` is whether the reel button is down. */
 export function tickFishing(state: FishingState, frameSec: number, holding: boolean, ctx: FishingContext): FishingStep {
-  const dt = clamp(finite(frameSec, 0), 0, FISHING.maxFrameSec);
+  const dt = clamp(finiteOr(frameSec, 0), 0, FISHING.maxFrameSec);
   switch (state.phase) {
     case 'casting': {
       const t = state.t + dt;

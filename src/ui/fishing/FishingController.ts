@@ -1,0 +1,218 @@
+// Drives the pure fishing loop (src/game/fishing) from the HUD and the scene's clock.
+//
+// - The scene's FishingRig calls `tick(dt)` every rendered frame, so the loop pauses with the canvas.
+// - Per-frame values (tension, zone, progress, cast power) go into Animated values, which update
+//   the HUD natively without a React render. React only hears about phase and zone changes, through
+//   `subscribe`/`snapshot` (useSyncExternalStore), so the HUD re-renders a few times per cast.
+// - Cues become haptics here; a landed fish goes to `deps.onLanded` (the store's one-shot pendingCatch).
+import { Animated } from 'react-native';
+import type { Fish } from '../../game/fish';
+import {
+  castLine,
+  castTargetFor,
+  forceBite,
+  hook,
+  initialFishingState,
+  nextCast,
+  reelIn,
+  tickFishing,
+  type CastTarget,
+  type FishingContext,
+  type FishingCue,
+  type FishingState,
+  type Swipe,
+} from '../../game/fishing';
+import type { FishPhase, TensionZone } from '../../game/reel';
+import type { FishingRuntime } from '../../scene';
+import { haptic, playCueHaptic } from './haptics';
+
+export interface HudSnapshot {
+  phase: FishingState['phase'];
+  /** Only meaningful while fighting. */
+  zone: TensionZone;
+  fishPhase: FishPhase;
+  /** This cast is the tutorial catch. */
+  tutorial: boolean;
+  /** The fish on the line (bite onward), for the rig's mesh. */
+  fish: Fish | null;
+  castIndex: number;
+}
+
+export interface FishingControllerDeps {
+  /** The context for a new cast: gear from the store, and whether it's the tutorial catch. */
+  context(): FishingContext;
+  /** False while a landed catch still waits on the result card. */
+  canCast(): boolean;
+  onLanded(fish: Fish): void;
+  /** Debug bridge `auto_reel`: a bot reels instead of the player (QA and fps runs). */
+  autoReel?(): boolean;
+  /** Every cue, after its haptic (analytics and sfx hook in here later). */
+  onCue?(cue: FishingCue, state: FishingState): void;
+}
+
+/** The escaped / missed message stays up this long before the next cast. */
+export const RESULT_MESSAGE_SEC = 2.6;
+/** A light tick every 400 ms while the line strains (design §4). */
+const STRAIN_TICK_SEC = 0.4;
+/** A double pulse once per excursion when the fish is this close to slipping the hook. */
+const SNAP_RISK = 0.6;
+
+export class FishingController implements FishingRuntime {
+  state: FishingState = initialFishingState();
+  aim: CastTarget | null = null;
+  holding = false;
+
+  readonly tension = new Animated.Value(0);
+  readonly zoneLo = new Animated.Value(0.41);
+  readonly zoneHi = new Animated.Value(0.69);
+  readonly progress = new Animated.Value(0);
+  readonly power = new Animated.Value(0);
+
+  private ctx: FishingContext;
+  private snap: HudSnapshot;
+  private listeners = new Set<() => void>();
+  private resultAge = 0;
+  private strainClock = 0;
+  private snapWarned = false;
+
+  constructor(private readonly deps: FishingControllerDeps) {
+    this.ctx = deps.context();
+    this.snap = this.makeSnapshot();
+  }
+
+  // --- useSyncExternalStore ---
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  };
+
+  snapshot = () => this.snap;
+
+  private makeSnapshot(): HudSnapshot {
+    const s = this.state;
+    return {
+      phase: s.phase,
+      zone: s.phase === 'fighting' ? s.reel.zone : 'good',
+      fishPhase: s.phase === 'fighting' ? s.reel.phase : 'calm',
+      tutorial: this.ctx.tutorial,
+      fish: 'fish' in s ? s.fish : null,
+      castIndex: s.castIndex,
+    };
+  }
+
+  private publish() {
+    const next = this.makeSnapshot();
+    const p = this.snap;
+    if (
+      next.phase === p.phase &&
+      next.zone === p.zone &&
+      next.fishPhase === p.fishPhase &&
+      next.tutorial === p.tutorial &&
+      next.fish === p.fish &&
+      next.castIndex === p.castIndex
+    )
+      return;
+    this.snap = next;
+    this.listeners.forEach((fn) => fn());
+  }
+
+  private apply(step: { state: FishingState; cues: FishingCue[] }) {
+    this.state = step.state;
+    for (const cue of step.cues) {
+      playCueHaptic(cue);
+      if (cue === 'landed' && step.state.phase === 'landed') this.deps.onLanded(step.state.fish);
+      this.deps.onCue?.(cue, step.state);
+    }
+    this.publish();
+  }
+
+  // --- player input ---
+  /** While dragging on the cast ring: the would-be cast (null for a too-short swipe). */
+  setAim(swipe: Swipe | null) {
+    this.aim = swipe ? castTargetFor(swipe) : null;
+    this.power.setValue(this.aim?.power ?? 0);
+  }
+
+  cast(swipe: Swipe): boolean {
+    this.aim = null;
+    this.power.setValue(0);
+    if (this.state.phase !== 'idle' || !this.deps.canCast()) return false;
+    this.ctx = this.deps.context(); // fixed for the whole cast (gear, tutorial)
+    const before = this.state;
+    this.apply(castLine(this.state, swipe));
+    return this.state !== before;
+  }
+
+  hook() {
+    this.holding = false; // a finger left down from an earlier fight doesn't count
+    this.apply(hook(this.state, this.ctx));
+  }
+
+  reelIn() {
+    this.apply(reelIn(this.state));
+  }
+
+  /** Debug bridge: false when there's no line in the water. */
+  forceBite(): boolean {
+    const step = forceBite(this.state, this.ctx);
+    if (!step) return false;
+    this.apply(step);
+    return true;
+  }
+
+  setHolding(holding: boolean) {
+    this.holding = holding;
+  }
+
+  /** After the result card is resolved: ready for the next cast. */
+  next() {
+    this.state = nextCast(this.state);
+    this.publish();
+  }
+
+  // --- the clock (FishingRuntime) ---
+  tick(dtSec: number) {
+    const s = this.state;
+    if (s.phase === 'escaped' || s.phase === 'missed') {
+      this.resultAge += Math.min(0.1, Math.max(0, dtSec));
+      if (this.resultAge >= RESULT_MESSAGE_SEC) this.next();
+      return;
+    }
+    this.resultAge = 0;
+    if (s.phase === 'idle' || s.phase === 'landed') return;
+    const holding = s.phase === 'fighting' && this.deps.autoReel?.() ? s.reel.tension < (s.reel.zoneLo + s.reel.zoneHi) / 2 : this.holding;
+    this.apply(tickFishing(s, dtSec, holding, this.ctx));
+    const now = this.state;
+    if (now.phase === 'fighting') {
+      const r = now.reel;
+      this.tension.setValue(r.tension);
+      this.zoneLo.setValue(r.zoneLo);
+      this.zoneHi.setValue(r.zoneHi);
+      this.progress.setValue(r.progress);
+      this.strainHaptics(r.zone, r.outSec / Math.max(0.01, now.setup.graceSec), dtSec);
+    } else if (now.phase === 'landed') {
+      this.progress.setValue(1);
+    }
+  }
+
+  private strainHaptics(zone: TensionZone, risk: number, dtSec: number) {
+    if (zone === 'good') {
+      this.strainClock = 0;
+      this.snapWarned = false;
+      return;
+    }
+    if (zone === 'tight') {
+      this.strainClock += Math.max(0, dtSec);
+      if (this.strainClock >= STRAIN_TICK_SEC) {
+        this.strainClock = 0;
+        haptic('tick');
+      }
+    }
+    if (!this.snapWarned && risk >= SNAP_RISK && !this.ctx.tutorial) {
+      this.snapWarned = true;
+      haptic('snapRisk');
+    }
+  }
+}

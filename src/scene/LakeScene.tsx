@@ -159,7 +159,8 @@ function dispose(meshes: Meshes) {
   }
 }
 
-export function LakeScene({ palette }: { palette: ScenePalette }) {
+/** `orbit` off hands the camera to another rig (the fishing view). */
+export function LakeScene({ palette, orbit = true }: { palette: ScenePalette; orbit?: boolean }) {
   const meshes = useMemo(() => {
     const m = createMeshes(palette);
     fill(m, palette);
@@ -176,6 +177,7 @@ export function LakeScene({ palette }: { palette: ScenePalette }) {
     const ctx = gl.getContext();
     frameStats.bufferW = ctx.drawingBufferWidth;
     frameStats.bufferH = ctx.drawingBufferHeight;
+    if (!orbit) return;
 
     const t = clock.elapsedTime;
     const az = CAMERA.azimuth + Math.sin((t * 2 * Math.PI) / CAMERA.swayPeriodS) * CAMERA.swayRad;

@@ -77,6 +77,7 @@ describe('game store', () => {
     expect(store.getState().gear).toEqual({ rod: 2, reel: 0, line: 0, lure: 0, boat: 0 });
     expect(store.getState().catchesTotal).toBe(0);
     expect(store.getState().collection).toEqual([]);
+    expect(store.getState().pendingCatch).toBeNull();
   });
 
   it.each([0, SAVE_VERSION + 1])('keeps a save written with version %i', async (version) => {
@@ -322,6 +323,8 @@ describe('debug bridge', () => {
     expect(parseDebugCommand({ cmd: 'set_date_seed', date: 'today' })).toEqual({ type: 'set_date_seed', dateKey: null });
     expect(parseDebugCommand({ cmd: 'set_date_seed', date: '2027-02-01' })).toBeNull();
     expect(parseDebugCommand({ cmd: 'force_bite' })).toEqual({ type: 'force_bite' });
+    expect(parseDebugCommand({ cmd: 'auto_reel' })).toEqual({ type: 'auto_reel', on: true });
+    expect(parseDebugCommand({ cmd: 'auto_reel', on: '0' })).toEqual({ type: 'auto_reel', on: false });
     expect(parseDebugCommand({ cmd: 'rm -rf' })).toBeNull();
   });
 

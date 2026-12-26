@@ -19,7 +19,10 @@ import type { DateKey } from '../data/types';
 import { isFish, type Fish } from '../game/fish';
 
 export const SAVE_KEY = 'trophylake.save';
-/** v2 adds the collection and the line gear slot; `merge` fills both in for v1 saves. */
+/**
+ * v2 adds the collection and the line gear slot; v3 adds `pendingCatch` (null for older saves).
+ * `merge` fills the newer fields in, so older saves keep loading.
+ */
 export const SAVE_VERSION = 3;
 
 export interface CatchRecord {

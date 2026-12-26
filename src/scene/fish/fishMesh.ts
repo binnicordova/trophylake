@@ -8,6 +8,7 @@
 // fish's left side. Scale by the real length (`lengthCm / 100` metres).
 import type { Fish } from '../../game/fish';
 import { createRng, type Rng } from '../../game/rng';
+import { clamp } from '../../game/math';
 
 export const FISH_RINGS = 12;
 export const FISH_SIDES = 10;
@@ -46,7 +47,6 @@ export interface FishMeshData {
 type Vec3 = readonly [number, number, number];
 type Rgb = readonly [number, number, number];
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const frac = (v: number) => v - Math.floor(v);
 
 function hexToRgb(hex: string): Rgb {

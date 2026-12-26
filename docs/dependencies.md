@@ -16,6 +16,8 @@ Add native modules only with `npx expo install <pkg>`, then add a row here. A mo
 | `expo-updates` | ~58.0.25 | yes | Included in Expo Go (OTA is inactive there; `ExpoGoUpdatesRepo` reports `null`) | EAS Update in store builds (`UpdatesRepo`) |
 | `expo-gl` | ~58.0.4 | yes | Included in Expo Go | The WebGL context for the 3D scene (PR #6) |
 | `@react-native-async-storage/async-storage` | 2.2.0 | yes | Included in Expo Go | Local saves (`PlayerRepo`) |
+| `react-native-svg` | 15.16.0 | yes | Included in Expo Go | The tension bar's zone patterns and the reel progress ring (design §4: colour-blind safe patterns) |
+| `expo-haptics` | ~58.0.8 | yes | Included in Expo Go | Bite, hook, strain, run and landing haptics (design §4) |
 | `react-native-safe-area-context` | ~5.11.1 | yes | Included in Expo Go | Safe-area insets |
 | `react-native-screens` | ~4.31.0 | yes | Included in Expo Go | Native screens for Expo Router |
 | `react-native` | 0.88.2 | yes | Bundled in Expo Go SDK 58 | Runtime |
