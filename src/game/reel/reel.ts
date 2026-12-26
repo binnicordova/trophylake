@@ -12,6 +12,7 @@
 // same at 30, 60 and 120 fps. Per-frame values belong in a ref, not the store (spec §9).
 import { fightProfileFor, REEL, type FightProfile } from '../../config/fight';
 import { createRng } from '../rng';
+import { clamp, finiteOr } from '../math';
 
 /** The gear numbers the reel uses. `gearStats()` in src/config/economy.ts returns a superset. */
 export interface ReelGear {
@@ -83,8 +84,6 @@ export interface SetupFightOptions {
   profiles?: Readonly<Record<string, FightProfile>>;
 }
 
-const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-const finiteOr = (v: number, fallback: number) => (Number.isFinite(v) ? v : fallback);
 
 /** Builds the fight for a hooked fish: its pull, its run schedule (seeded) and the zone. */
 export function setupFight(fish: FightFish, gear: ReelGear, options: SetupFightOptions = {}): FightSetup {

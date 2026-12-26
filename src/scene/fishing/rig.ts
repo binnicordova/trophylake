@@ -6,6 +6,7 @@
 // screen-right is +Z. A cast's aim rotates the throw around Y; negative aim is to the left (-Z).
 import type { CastTarget } from '../../game/fishing';
 import { DOCK } from '../islandLayout';
+import { clamp, lerp } from '../../game/math';
 
 export type Vec3 = readonly [number, number, number];
 
@@ -38,8 +39,6 @@ export const RIG = {
   showTopFrac: 0.3,
 } as const;
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
 /** The unit throw direction on the water for an aim angle. */

@@ -77,6 +77,7 @@ describe('game store', () => {
     expect(store.getState().gear).toEqual({ rod: 2, reel: 0, line: 0, lure: 0, boat: 0 });
     expect(store.getState().catchesTotal).toBe(0);
     expect(store.getState().collection).toEqual([]);
+    expect(store.getState().pendingCatch).toBeNull();
   });
 
   it.each([0, SAVE_VERSION + 1])('keeps a save written with version %i', async (version) => {
