@@ -198,6 +198,53 @@ describe('game store', () => {
     expect(new Set(ids).size).toBe(2);
   });
 
+  it('holds a landed fish until the player chooses, and pays only once', async () => {
+    const store = createGameStore(new MemoryPlayerRepo());
+    await flush();
+    const fish = generateFish(12, 'bluegill');
+    const other = generateFish(13, 'bluegill');
+    expect(store.getState().resolvePendingCatch('sell')).toBeNull();
+    expect(store.getState().landCatch(fish, 100)).toBe(true);
+    expect(store.getState().landCatch(other, 101)).toBe(false);
+    expect(store.getState().pendingCatch).toEqual({ fish, landedAt: 100 });
+    const coins = store.getState().coins;
+    const reward = store.getState().resolvePendingCatch('sell', 200);
+    expect(reward?.coins).toBeGreaterThan(0);
+    // A double tap on Sell: nothing more.
+    expect(store.getState().resolvePendingCatch('sell', 201)).toBeNull();
+    expect(store.getState()).toMatchObject({ coins: coins + (reward?.coins ?? 0), catchesTotal: 1, pendingCatch: null });
+  });
+
+  it('keeps the catch waiting when Keep finds the collection full', async () => {
+    const economy = { ...resolveEconomy(), collectionCapacity: 0 };
+    const store = createGameStore(new MemoryPlayerRepo(), { economy });
+    await flush();
+    store.getState().landCatch(generateFish(14, 'yellow_perch'), 1);
+    expect(store.getState().resolvePendingCatch('keep')).toBeNull();
+    expect(store.getState().pendingCatch).not.toBeNull();
+    expect(store.getState().resolvePendingCatch('release')).not.toBeNull();
+    expect(store.getState().pendingCatch).toBeNull();
+  });
+
+  it('a waiting catch survives a relaunch, and a broken one is dropped', async () => {
+    const repo = new MemoryPlayerRepo();
+    const first = createGameStore(repo);
+    await flush();
+    const fish = generateFish(15, 'rainbow_trout');
+    first.getState().landCatch(fish, 5);
+    await flush();
+    const relaunched = createGameStore(repo);
+    await flush();
+    expect(relaunched.getState().pendingCatch).toEqual({ fish, landedAt: 5 });
+
+    const broken = new MemoryPlayerRepo();
+    const state = { ...initialSave(), pendingCatch: { fish: { ...fish, genes: {} }, landedAt: 5 } };
+    await broken.save(SAVE_KEY, JSON.stringify({ state, version: SAVE_VERSION }));
+    const store = createGameStore(broken);
+    await flush();
+    expect(store.getState().pendingCatch).toBeNull();
+  });
+
   it('writes nothing until the save has loaded', async () => {
     const repo = repoWithSave();
     const store = createGameStore(repo);
