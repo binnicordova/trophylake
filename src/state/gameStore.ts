@@ -20,7 +20,7 @@ import { isFish, type Fish } from '../game/fish';
 
 export const SAVE_KEY = 'trophylake.save';
 /** v2 adds the collection and the line gear slot; `merge` fills both in for v1 saves. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface CatchRecord {
   speciesId: string;
@@ -41,6 +41,13 @@ export interface KeptFish {
   mounted: boolean;
 }
 
+/** A landed fish waiting for the player's Keep, Release or Sell. Saved, so a kill or crash on the result screen doesn't lose it. */
+export interface PendingCatch {
+  fish: Fish;
+  /** Milliseconds since epoch. */
+  landedAt: number;
+}
+
 export type ScreenName = 'home' | 'debug' | (string & {});
 
 /** The part of the state that is saved through PlayerRepo. */
@@ -51,6 +58,7 @@ export interface SaveData {
   lastCatch: CatchRecord | null;
   catchesTotal: number;
   collection: KeptFish[];
+  pendingCatch: PendingCatch | null;
 }
 
 export interface GameState extends SaveData {
@@ -70,6 +78,17 @@ export interface GameState extends SaveData {
    * and the collection is full.
    */
   resolveCatch(fish: Fish, choice: CatchChoice, at?: number): CatchReward | null;
+  /**
+   * The fishing loop landed `fish`: hold it until the player chooses. False (and nothing changes)
+   * if another catch is still waiting, so the UI must resolve it before the next cast.
+   */
+  landCatch(fish: Fish, at?: number): boolean;
+  /**
+   * Applies the player's choice to the waiting catch, once: a second call (a double tap on Sell)
+   * returns null and pays nothing. Keep with a full collection also returns null, and the catch
+   * stays waiting so the player can Release or Sell instead.
+   */
+  resolvePendingCatch(choice: CatchChoice, at?: number): CatchReward | null;
   /** Buys the next tier of `slot` with coins. False (and nothing changes) if maxed or unaffordable. */
   buyGear(slot: GearSlot): boolean;
   /** Mounts a kept fish on the cabin wall. False if it isn't in the collection. */
@@ -86,6 +105,7 @@ export const initialSave = (): SaveData => ({
   lastCatch: null,
   catchesTotal: 0,
   collection: [],
+  pendingCatch: null,
 });
 
 const whole = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
@@ -107,6 +127,9 @@ export interface GameStoreOptions {
   economy?: Economy;
 }
 
+const isPendingCatch = (v: unknown): v is PendingCatch =>
+  isObject(v) && typeof v.landedAt === 'number' && Number.isFinite(v.landedAt) && isFish(v.fish);
+
 const isKeptFish = (v: unknown): v is KeptFish =>
   isObject(v) && typeof v.id === 'string' && v.id.length > 0 && typeof v.keptAt === 'number' && Number.isFinite(v.keptAt) && isFish(v.fish);
 
@@ -125,6 +148,24 @@ function savedCollection(value: unknown): KeptFish[] | null {
 
 export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}): GameStore {
   const economy = options.economy ?? resolveEconomy();
+
+  /** The state change for one resolved catch, or null when Keep finds the collection full. */
+  const applyCatch = (s: SaveData, fish: Fish, choice: CatchChoice, at: number) => {
+    // Saves never shrink the collection, even past a lowered remote capacity.
+    if (choice === 'keep' && s.collection.length >= economy.collectionCapacity) return null;
+    const reward = catchReward(fish, choice, economy);
+    // The collection length floor keeps ids unique even if a corrupt save reset the counter.
+    const n = Math.max(s.catchesTotal, s.collection.length) + 1;
+    const record: CatchRecord = { speciesId: fish.speciesId, lengthCm: fish.lengthCm, weightLb: fish.weightLb, rarity: fish.rarity, at };
+    const patch: Partial<SaveData> = {
+      lastCatch: record,
+      catchesTotal: n,
+      coins: s.coins + reward.coins,
+      xp: s.xp + reward.xp,
+      collection: choice === 'keep' ? [...s.collection, { id: `c${n}-${fish.seed}`, fish, keptAt: at, mounted: false }] : s.collection,
+    };
+    return { patch, reward };
+  };
   // persist writes on every `set`, so an action that runs before the save has loaded (HomeScreen's
   // setScreen on mount) would put the defaults over it. Writes therefore wait for hydration. After a
   // failed read they stay off for the session, so the save on disk is still there on the next launch.
@@ -163,21 +204,24 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
         },
         addXp: (amount) => set((s) => ({ xp: s.xp + whole(amount) })),
         resolveCatch: (fish, choice, at = Date.now()) => {
+          const applied = applyCatch(get(), fish, choice, at);
+          if (!applied) return null;
+          set(applied.patch);
+          return applied.reward;
+        },
+        landCatch: (fish, at = Date.now()) => {
+          if (get().pendingCatch) return false;
+          set({ pendingCatch: { fish, landedAt: at } });
+          return true;
+        },
+        resolvePendingCatch: (choice, at = Date.now()) => {
           const s = get();
-          // Saves never shrink the collection, even past a lowered remote capacity.
-          if (choice === 'keep' && s.collection.length >= economy.collectionCapacity) return null;
-          const reward = catchReward(fish, choice, economy);
-          // The collection length floor keeps ids unique even if a corrupt save reset the counter.
-          const n = Math.max(s.catchesTotal, s.collection.length) + 1;
-          const record: CatchRecord = { speciesId: fish.speciesId, lengthCm: fish.lengthCm, weightLb: fish.weightLb, rarity: fish.rarity, at };
-          set({
-            lastCatch: record,
-            catchesTotal: n,
-            coins: s.coins + reward.coins,
-            xp: s.xp + reward.xp,
-            collection: choice === 'keep' ? [...s.collection, { id: `c${n}-${fish.seed}`, fish, keptAt: at, mounted: false }] : s.collection,
-          });
-          return reward;
+          if (!s.pendingCatch) return null;
+          const applied = applyCatch(s, s.pendingCatch.fish, choice, at);
+          if (!applied) return null;
+          // One set: the reward and clearing the catch can't come apart.
+          set({ ...applied.patch, pendingCatch: null });
+          return applied.reward;
         },
         buyGear: (slot) => {
           const s = get();
@@ -207,6 +251,7 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
           lastCatch: s.lastCatch,
           catchesTotal: s.catchesTotal,
           collection: s.collection,
+          pendingCatch: s.pendingCatch,
         }),
         // A save written with another SAVE_VERSION loads as is, and `merge` fills in and checks the
         // fields. Without a `migrate`, zustand drops any save whose version differs.
@@ -226,6 +271,7 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
             gear,
             lastCatch: isObject(saved.lastCatch) || saved.lastCatch === null ? (saved.lastCatch as CatchRecord | null) : current.lastCatch,
             collection: savedCollection(saved.collection) ?? current.collection,
+            pendingCatch: isPendingCatch(saved.pendingCatch) ? saved.pendingCatch : null,
           };
         },
         // Runs once the read settles, on success and on error.
