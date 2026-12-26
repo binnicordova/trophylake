@@ -165,9 +165,16 @@ function ReelHud({ controller, hud, bottomInset }: { controller: FishingControll
   );
 }
 
-function ChoiceButton({ label, sub, color, ink, flex, onPress, testID }: { label: string; sub?: string; color: string; ink: string; flex: number; onPress: () => void; testID: string }) {
+function ChoiceButton({ label, sub, color, ink, flex, onPress, testID, disabled = false }: { label: string; sub?: string; color: string; ink: string; flex: number; onPress: () => void; testID: string; disabled?: boolean }) {
   return (
-    <Pressable style={({ pressed }) => [styles.choice, { backgroundColor: color, flex }, pressed && styles.pressed]} onPress={onPress} testID={testID}>
+    <Pressable
+      style={({ pressed }) => [styles.choice, { backgroundColor: color, flex }, pressed && styles.pressed, disabled && styles.disabled]}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      testID={testID}
+    >
       <Text style={[styles.choiceLabel, { color: ink }]}>{label}</Text>
       {sub ? <Text style={[styles.choiceSub, { color: ink }]}>{sub}</Text> : null}
     </Pressable>
@@ -208,9 +215,10 @@ function CatchResult({ fish, rewardFor, onChoice, firstCatch, bottomInset }: { f
         </View>
       </View>
       <View style={styles.choices}>
-        <ChoiceButton label="Keep" color={UI.ember} ink={UI.ink} flex={1.25} onPress={() => choose('keep')} testID="result-keep" />
-        <ChoiceButton label="Release" sub={`+${release.xp} XP`} color={UI.lake} ink={UI.paper} flex={1} onPress={() => choose('release')} testID="result-release" />
-        <ChoiceButton label="Sell" sub={`+${sell.coins} coins`} color={UI.coin} ink={UI.ink} flex={1} onPress={() => choose('sell')} testID="result-sell" />
+        {/* The first catch is kept and mounted as the first trophy (spec §4), so only Keep is live. */}
+        <ChoiceButton label={firstCatch ? COPY.keepAndMount : 'Keep'} color={UI.ember} ink={UI.ink} flex={1.25} onPress={() => choose('keep')} testID="result-keep" />
+        <ChoiceButton label="Release" sub={`+${release.xp} XP`} color={UI.lake} ink={UI.paper} flex={1} onPress={() => choose('release')} testID="result-release" disabled={firstCatch} />
+        <ChoiceButton label="Sell" sub={`+${sell.coins} coins`} color={UI.coin} ink={UI.ink} flex={1} onPress={() => choose('sell')} testID="result-sell" disabled={firstCatch} />
       </View>
     </View>
   );
@@ -349,6 +357,7 @@ const styles = StyleSheet.create({
   choiceLabel: { fontSize: 19, fontWeight: '800' },
   choiceSub: { fontSize: 13, fontWeight: '700' },
   pressed: { opacity: 0.8 },
+  disabled: { opacity: 0.35 },
   off: { opacity: 0 },
   toast: { position: 'absolute', top: '42%', left: 24, right: 24, backgroundColor: UI.paper, borderRadius: 16, padding: 14, borderWidth: 2, borderColor: UI.line },
   toastText: { fontSize: 17, fontWeight: '700', color: UI.ink, textAlign: 'center' },

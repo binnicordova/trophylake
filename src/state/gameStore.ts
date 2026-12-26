@@ -17,13 +17,15 @@ import {
 import type { PlayerRepo } from '../data/PlayerRepo';
 import type { DateKey } from '../data/types';
 import { isFish, type Fish } from '../game/fish';
+import { returnBucket, TUTORIAL_STEPS, type ReturnBucket } from '../game/session';
 
 export const SAVE_KEY = 'trophylake.save';
 /**
- * v2 adds the collection and the line gear slot; v3 adds `pendingCatch` (null for older saves).
- * `merge` fills the newer fields in, so older saves keep loading.
+ * v2 adds the collection and the line gear slot; v3 adds `pendingCatch` (null for older saves); v4
+ * adds `firstSession` (tutorial progress and first-open day). `merge` fills the newer fields in, so
+ * older saves keep loading.
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export interface CatchRecord {
   speciesId: string;
@@ -51,6 +53,26 @@ export interface PendingCatch {
   landedAt: number;
 }
 
+/** First-session progress (spec §4) and the open days behind `return_visit` (spec §7). */
+export interface FirstSessionSave {
+  /** UTC day of the first open, `YYYYMMDD`. */
+  firstOpenDay: DateKey | null;
+  /** UTC day of the latest open, so `return_visit` fires once per day. */
+  lastOpenDay: DateKey | null;
+  /** Tutorial progress: -1 before `tutorial_begin`, 0 once begun, then 1–5 as each TUTORIAL_STEPS step is done. */
+  tutorialStep: number;
+  /** When the first trophy was kept and mounted (`first_reward_claimed`). */
+  firstRewardAt: number | null;
+}
+
+/** What opening the app on a day means for analytics. */
+export interface OpenResult {
+  /** The very first open on this device. */
+  first: boolean;
+  /** The first open of a later day: its `return_visit` bucket. */
+  returnBucket: ReturnBucket | null;
+}
+
 export type ScreenName = 'home' | 'debug' | (string & {});
 
 /** The part of the state that is saved through PlayerRepo. */
@@ -62,6 +84,7 @@ export interface SaveData {
   catchesTotal: number;
   collection: KeptFish[];
   pendingCatch: PendingCatch | null;
+  firstSession: FirstSessionSave;
 }
 
 export interface GameState extends SaveData {
@@ -96,6 +119,12 @@ export interface GameState extends SaveData {
   buyGear(slot: GearSlot): boolean;
   /** Mounts a kept fish on the cabin wall. False if it isn't in the collection. */
   mountTrophy(id: string): boolean;
+  /** Records an open on UTC day `day`. Only the first open of each day returns a return bucket. */
+  recordOpen(day: DateKey): OpenResult;
+  /** Moves tutorial progress to `step` (0 = begun, n = TUTORIAL_STEPS[n - 1] done), in order only. False if it isn't the next one. */
+  advanceTutorial(step: number): boolean;
+  /** Records the first reward once. False if it was already claimed. */
+  claimFirstReward(at: number): boolean;
   setScreen(screen: ScreenName): void;
   setDateSeedOverride(dateKey: DateKey | null): void;
   resetSave(): void;
@@ -109,7 +138,27 @@ export const initialSave = (): SaveData => ({
   catchesTotal: 0,
   collection: [],
   pendingCatch: null,
+  firstSession: { firstOpenDay: null, lastOpenDay: null, tutorialStep: -1, firstRewardAt: null },
 });
+
+const DAY_KEY = /^\d{8}$/;
+const dayOrNull = (v: unknown): DateKey | null => (typeof v === 'string' && DAY_KEY.test(v) ? v : null);
+
+/**
+ * The saved first-session block, checked. A save from before v4 has none: a player who has already
+ * caught a fish is treated as past the tutorial, so nothing tutorial-related fires for them.
+ */
+function savedFirstSession(value: unknown, catchesTotal: number): FirstSessionSave {
+  const done = TUTORIAL_STEPS.length;
+  if (!isObject(value)) return { ...initialSave().firstSession, tutorialStep: catchesTotal > 0 ? done : -1 };
+  const step = typeof value.tutorialStep === 'number' && Number.isFinite(value.tutorialStep) ? Math.floor(value.tutorialStep) : -1;
+  return {
+    firstOpenDay: dayOrNull(value.firstOpenDay),
+    lastOpenDay: dayOrNull(value.lastOpenDay),
+    tutorialStep: Math.min(done, Math.max(-1, step)),
+    firstRewardAt: typeof value.firstRewardAt === 'number' && Number.isFinite(value.firstRewardAt) ? value.firstRewardAt : null,
+  };
+}
 
 const whole = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
 
@@ -239,6 +288,28 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
           set({ collection: s.collection.map((k) => (k.id === id ? { ...k, mounted: true } : k)) });
           return true;
         },
+        recordOpen: (day) => {
+          const fs = get().firstSession;
+          if (!DAY_KEY.test(day) || fs.lastOpenDay === day) return { first: false, returnBucket: null };
+          if (fs.firstOpenDay === null) {
+            set({ firstSession: { ...fs, firstOpenDay: day, lastOpenDay: day } });
+            return { first: true, returnBucket: null };
+          }
+          set({ firstSession: { ...fs, lastOpenDay: day } });
+          return { first: false, returnBucket: returnBucket(fs.firstOpenDay, day) };
+        },
+        advanceTutorial: (step) => {
+          const fs = get().firstSession;
+          if (step !== fs.tutorialStep + 1 || step > TUTORIAL_STEPS.length) return false;
+          set({ firstSession: { ...fs, tutorialStep: step } });
+          return true;
+        },
+        claimFirstReward: (at) => {
+          const fs = get().firstSession;
+          if (fs.firstRewardAt !== null) return false;
+          set({ firstSession: { ...fs, firstRewardAt: at } });
+          return true;
+        },
         setScreen: (screen) => set({ screen }),
         setDateSeedOverride: (dateKey) => set({ dateSeedOverride: dateKey }),
         resetSave: () => set(initialSave()),
@@ -255,6 +326,7 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
           catchesTotal: s.catchesTotal,
           collection: s.collection,
           pendingCatch: s.pendingCatch,
+          firstSession: s.firstSession,
         }),
         // A save written with another SAVE_VERSION loads as is, and `merge` fills in and checks the
         // fields. Without a `migrate`, zustand drops any save whose version differs.
@@ -265,16 +337,18 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
           const saved: Record<string, unknown> = isObject(persisted) ? persisted : {};
           const savedGear: Record<string, unknown> = isObject(saved.gear) ? saved.gear : {};
           const gear = { ...current.gear };
+          const catchesTotal = savedCount(saved.catchesTotal, current.catchesTotal);
           for (const slot of Object.keys(gear) as GearSlot[]) gear[slot] = savedCount(savedGear[slot], gear[slot]);
           return {
             ...current,
             coins: savedCount(saved.coins, current.coins),
             xp: savedCount(saved.xp, current.xp),
-            catchesTotal: savedCount(saved.catchesTotal, current.catchesTotal),
+            catchesTotal,
             gear,
             lastCatch: isObject(saved.lastCatch) || saved.lastCatch === null ? (saved.lastCatch as CatchRecord | null) : current.lastCatch,
             collection: savedCollection(saved.collection) ?? current.collection,
             pendingCatch: isPendingCatch(saved.pendingCatch) ? saved.pendingCatch : null,
+            firstSession: savedFirstSession(saved.firstSession, catchesTotal),
           };
         },
         // Runs once the read settles, on success and on error.

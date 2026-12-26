@@ -115,6 +115,9 @@ export const COPY = {
     { title: 'Hold to reel.', body: 'Keep the needle in the sweet spot. Let go to ease off.' },
   ],
   kept: "Kept! It's in your collection.",
+  /** The first trophy (design §8 Keep line); the cabin wall itself comes in a later build. */
+  mounted: 'Mounted! Find it on your cabin wall.',
+  keepAndMount: 'Keep & mount',
   released: (xp: number) => `Back you go. +${xp} XP`,
   sold: (coins: number) => `Sold for ${coins} coins.`,
   collectionFull: 'Your collection is full. Release or sell this one.',
