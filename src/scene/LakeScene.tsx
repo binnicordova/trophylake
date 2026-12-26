@@ -1,5 +1,5 @@
 // The home lake: flat-shaded, vertex-coloured procedural primitives (spec §10), ported from the
-// AIN-65 spike. Every prop kind is one InstancedMesh, so the whole scene is ~9 draw calls.
+// AIN-65 spike. Every prop kind is one InstancedMesh, so the whole scene is 10 draw calls.
 import { useFrame } from '@react-three/fiber/native';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
@@ -154,6 +154,8 @@ function dispose(meshes: Meshes) {
   for (const obj of Object.values(meshes)) {
     obj.geometry.dispose();
     (obj.material as THREE.Material).dispose();
+    // Frees the instanceMatrix/instanceColor GPU buffers (a plain Mesh has no dispose()).
+    if (obj instanceof THREE.InstancedMesh) obj.dispose();
   }
 }
 

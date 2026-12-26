@@ -33,11 +33,12 @@ export function canvasBox(stageW: number, stageH: number, scale: number): Canvas
 export type AppStateName = 'active' | 'background' | 'inactive' | 'unknown' | 'extension';
 
 /**
- * Only an active app renders. In the background or behind a system sheet the loop stops
- * (`frameloop="never"` and no driver), so the lake costs nothing.
+ * Only an active app on a focused screen renders. In the background, behind a system sheet or
+ * under another screen (e.g. `/debug` pushed over Home) the loop stops (`frameloop="never"` and
+ * no driver), so the lake costs nothing.
  */
-export function shouldRender(appState: AppStateName | string): boolean {
-  return appState === 'active';
+export function shouldRender(appState: AppStateName | string, focused = true): boolean {
+  return focused && appState === 'active';
 }
 
 /** True when a resume should rebuild the GL canvas (the `canvas_remount_on_resume` insurance flag). */
@@ -45,7 +46,25 @@ export function remountOnResume(prev: string, next: string, flagOn: boolean): bo
   return flagOn && next === 'active' && prev !== 'active';
 }
 
-/** The capped driver advances a frame when at least one cap interval (minus jitter slack) has passed. */
-export function dueForFrame(now: number, last: number, fps: number = FPS_CAP, slackMs = 2): boolean {
-  return now - last >= 1000 / fps - slackMs;
+export interface CapFrame {
+  /** The cap's new frame slot (ms, same clock as `requestAnimationFrame`). Pass it back next vsync. */
+  lastMs: number;
+  /** What to pass to R3F's `advance()`. With frameloop="never" R3F uses it as `clock.elapsedTime`, so it's **seconds**. */
+  advanceS: number;
+}
+
+/**
+ * One vsync of the capped driver: `rafMs` is the `requestAnimationFrame` timestamp and `lastMs` the
+ * previous frame slot. Returns null to skip this vsync.
+ *
+ * The slot moves by exactly one cap interval, so the cap keeps its phase and holds 60 fps on 75, 90
+ * and 144 Hz screens too (resetting it to `rafMs` rounds every frame up to whole vsyncs: 45 fps at
+ * 90 Hz). After a stall of more than two intervals it resyncs to `rafMs` instead of banking frames.
+ * `slackMs` absorbs vsync jitter on a 60 Hz screen.
+ */
+export function capFrame(rafMs: number, lastMs: number, fps: number = FPS_CAP, slackMs = 2): CapFrame | null {
+  const interval = 1000 / fps;
+  const elapsed = rafMs - lastMs;
+  if (elapsed < interval - slackMs) return null;
+  return { lastMs: elapsed > 2 * interval ? rafMs : lastMs + interval, advanceS: rafMs / 1000 };
 }

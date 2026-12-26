@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { debugBridge } from '../../debug';
 import { frameStats, LakeCanvas, LakeScene, toScenePalette, type ScenePalette } from '../../scene';
 import { useGameStore } from '../../state';
 import { FpsHud } from '../components/FpsHud';
+import { colors } from '../theme';
 
 // Home: the low-poly lake (concern 6). The cast and reel controls are 2D UI over it (Build 2).
 export function HomeScreen() {
@@ -15,6 +16,7 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const [palette, setPalette] = useState<ScenePalette>(() => toScenePalette(SEASON_1.palette));
   const showDebug = debugBridge.isEnabled();
+  const focused = useIsFocused(); // the lake stops rendering while /debug (or any screen) is on top
 
   useEffect(() => {
     useGameStore.getState().setScreen('home');
@@ -35,6 +37,7 @@ export function HomeScreen() {
     <View style={[styles.root, { backgroundColor: palette.sky }]}>
       <LakeCanvas
         background={palette.sky}
+        focused={focused}
         remountFlag={() => getRepos().config.get('canvas_remount_on_resume')}
         onResume={({ remounted }) => {
           if (showDebug) console.log('TL_RESUME ' + JSON.stringify({ remounted, frames: frameStats.framesTotal }));
@@ -53,7 +56,7 @@ export function HomeScreen() {
       {showDebug && (
         <View style={[styles.debugWrap, { paddingBottom: insets.bottom + 16 }]} pointerEvents="box-none">
           <FpsHud />
-          <Link href="/debug" style={styles.debug} testID="home-debug-link">
+          <Link href="/debug" style={[styles.debug, { color: palette.wood }]} testID="home-debug-link">
             Debug
           </Link>
         </View>
@@ -65,8 +68,8 @@ export function HomeScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   top: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
-  title: { fontSize: 30, fontWeight: '800', color: '#1d3b2a' },
-  coins: { fontSize: 16, color: '#1d3b2a', marginTop: 4 },
+  title: { fontSize: 30, fontWeight: '800', color: colors.ink },
+  coins: { fontSize: 16, color: colors.ink, marginTop: 4 },
   debugWrap: { position: 'absolute', left: 12, right: 12, bottom: 0 },
-  debug: { marginTop: 8, fontSize: 14, color: '#8b5a2b', textDecorationLine: 'underline' },
+  debug: { marginTop: 8, fontSize: 14, textDecorationLine: 'underline' },
 });

@@ -1,8 +1,9 @@
 import { SEASON_1 } from '../config/season1';
+import { createRng } from '../game/rng';
 import { markPaused, recentFrameTimes, recordFrame, summarizeFrameTimes } from './frameStats';
 import { buildIslandLayout, DOCK, GRID, HOME_PROP_COUNT, tileHeightAt } from './islandLayout';
 import { PALETTE_ROLES, toScenePalette } from './palette';
-import { canvasBox, canvasScale, dueForFrame, remountOnResume, shouldRender } from './renderPolicy';
+import { canvasBox, canvasScale, capFrame, remountOnResume, shouldRender } from './renderPolicy';
 
 describe('palette', () => {
   it('maps the 8 season colours to scene roles in order', () => {
@@ -63,10 +64,13 @@ describe('render policy', () => {
     expect(canvasBox(0, 800, 2)).toBeNull();
   });
 
-  it('renders only while active', () => {
+  it('renders only while active and focused', () => {
     expect(shouldRender('active')).toBe(true);
     expect(shouldRender('background')).toBe(false);
     expect(shouldRender('inactive')).toBe(false);
+    expect(shouldRender('active', true)).toBe(true);
+    expect(shouldRender('active', false)).toBe(false); // e.g. /debug pushed over Home
+    expect(shouldRender('background', true)).toBe(false);
   });
 
   it('remounts on resume only when the flag is on', () => {
@@ -76,17 +80,68 @@ describe('render policy', () => {
     expect(remountOnResume('active', 'background', true)).toBe(false);
   });
 
-  it('advances at most 60 times a second on a 120 Hz display', () => {
+  /** Runs the driver's step on `vsyncs` rAF timestamps and returns what it passed to advance(). */
+  function drive(vsyncs: number[]): number[] {
     let last = 0;
-    let frames = 0;
-    for (let t = 1000 / 120; t <= 1000; t += 1000 / 120) {
-      if (dueForFrame(t, last)) {
-        last = t;
-        frames++;
+    const advanced: number[] = [];
+    for (const t of vsyncs) {
+      const frame = capFrame(t, last);
+      if (frame) {
+        last = frame.lastMs;
+        advanced.push(frame.advanceS);
       }
     }
-    expect(frames).toBeLessThanOrEqual(61);
-    expect(frames).toBeGreaterThanOrEqual(59);
+    return advanced;
+  }
+
+  /** rAF timestamps (ms) for `seconds` of a `hz` display, starting at an arbitrary app uptime. */
+  function vsyncs(hz: number, seconds: number, jitterMs = 0, startMs = 5_000): number[] {
+    const rng = createRng(`vsync-${hz}`);
+    const out: number[] = [];
+    for (let i = 1; i <= hz * seconds; i++) out.push(startMs + (i * 1000) / hz + rng.range(-jitterMs, jitterMs));
+    return out;
+  }
+
+  it.each([
+    ['60 Hz with ±1.2 ms jitter', 60, 1.2],
+    ['75 Hz', 75, 0],
+    ['90 Hz', 90, 0],
+    ['120 Hz', 120, 0],
+    ['144 Hz', 144, 0],
+  ])('holds the 60 fps cap on a %s display', (_label, hz, jitter) => {
+    const seconds = 10;
+    const fps = drive(vsyncs(hz, seconds, jitter)).length / seconds;
+    expect(fps).toBeGreaterThanOrEqual(59);
+    expect(fps).toBeLessThanOrEqual(61);
+  });
+
+  it('advances R3F in seconds, not rAF milliseconds', () => {
+    const advanced = drive(vsyncs(90, 2));
+    expect(advanced[0]).toBeCloseTo(5.0111, 3); // first vsync at 5011.1 ms → 5.0111 s
+    const gaps = advanced.slice(1).map((s, i) => s - advanced[i]!);
+    // Every delta is about one vsync or two (60 fps out of 90 Hz), in seconds.
+    for (const d of gaps) expect(d).toBeGreaterThan(0.01);
+    for (const d of gaps) expect(d).toBeLessThan(0.025);
+    // So a 24 s sway takes 24 s of rAF time.
+    expect(advanced[advanced.length - 1]! - advanced[0]!).toBeCloseTo(2, 1);
+  });
+
+  it('resyncs after a stall instead of bursting to catch up', () => {
+    const before = vsyncs(120, 1);
+    const after = vsyncs(120, 1, 0, 6_500); // 500 ms with no vsync (GC pause, system sheet)
+    const advanced = drive([...before, ...after]);
+    const burst = advanced.filter((s) => s > 6.5 && s <= 6.6).length; // the first 100 ms after the stall
+    expect(burst).toBeLessThanOrEqual(7);
+    expect(advanced.filter((s) => s > 6.5).length).toBeGreaterThanOrEqual(59);
+    expect(advanced.filter((s) => s > 6.5).length).toBeLessThanOrEqual(61);
+  });
+
+  it('skips a vsync that comes too soon and keeps the cap phase', () => {
+    expect(capFrame(1010, 1000)).toBeNull();
+    const due = capFrame(1022.2, 1000)!;
+    expect(due.lastMs).toBe(1000 + 1000 / 60); // one interval on, not reset to 1022.2
+    expect(due.advanceS).toBeCloseTo(1.0222, 9);
+    expect(capFrame(2000, 1000)).toEqual({ lastMs: 2000, advanceS: 2 }); // stall: resync, no banking
   });
 });
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PixelRatio, StyleSheet, Text, View } from 'react-native';
 import { frameStats, MAX_DPR, recentFrameTimes, summarizeFrameTimes, type FpsSummary } from '../../scene';
+import { colors } from '../theme';
 
 const LOG_EVERY_MS = 10_000;
 
@@ -55,6 +56,6 @@ export function FpsHud() {
 
 const styles = StyleSheet.create({
   hud: { backgroundColor: '#ffffffb3', borderRadius: 10, padding: 8 },
-  big: { fontSize: 22, fontWeight: '800', color: '#1d3b2a' },
-  line: { fontSize: 11, color: '#1d3b2a' },
+  big: { fontSize: 22, fontWeight: '800', color: colors.ink },
+  line: { fontSize: 11, color: colors.ink },
 });

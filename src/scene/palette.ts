@@ -1,4 +1,4 @@
-import type { SeasonPalette } from '../data/SeasonRepo';
+import type { SeasonPalette } from '../data';
 
 /**
  * What each of a water's 8 palette slots paints (spec §10). A season's `palette.colors` must list
