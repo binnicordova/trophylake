@@ -101,7 +101,8 @@ export function setupFight(fish: FightFish, gear: ReelGear, options: SetupFightO
   let start = REEL.firstRunAfterSec + rng.range(0, profile.runEverySec);
   while (start < REEL.tiredAfterSec) {
     const length = profile.runSec * rng.range(0.8, 1.2);
-    runs.push({ startSec: start, endSec: start + length, pull: profile.runPull * runPullScale * rng.range(0.85, 1.15) });
+    const jitter = rng.range(REEL.runPullJitter[0], REEL.runPullJitter[1]);
+    runs.push({ startSec: start, endSec: start + length, pull: profile.runPull * runPullScale * jitter });
     start += length + profile.runEverySec * rng.range(0.6, 1.4);
   }
 
@@ -178,7 +179,7 @@ function substep(setup: FightSetup, s: ReelState, holding: boolean, dt: number):
 
   let progress = s.progress;
   if (zone === 'good') progress += setup.reelRate * dt;
-  else if (setup.assist) progress += setup.reelRate * REEL.assist.outOfZoneRate * dt;
+  else if (setup.assist) progress += Math.max(setup.reelRate * REEL.assist.outOfZoneRate, 1 / REEL.assist.maxIdleSec) * dt;
   if (run) progress -= setup.runStrip * dt;
   progress = clamp(progress, 0, 1);
 

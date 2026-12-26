@@ -1,4 +1,13 @@
-import { DEFAULT_FIGHT_PROFILE, FIGHT_LIMITS, FIGHT_PROFILES, fightProfileFor, REEL, resolveFightProfiles, type FightProfile } from '../../config/fight';
+import {
+  DEFAULT_FIGHT_PROFILE,
+  FIGHT_LIMITS,
+  FIGHT_PROFILES,
+  fightProfileFor,
+  maxRunPull,
+  REEL,
+  resolveFightProfiles,
+  type FightProfile,
+} from '../../config/fight';
 import { SPECIES } from '../fish';
 import {
   initialReelState,
@@ -62,6 +71,7 @@ describe('fight profiles', () => {
         expect(v).toBeLessThanOrEqual(max);
       }
       expect(p.pull).toBeLessThan(REEL.fallPerSec);
+      expect(p.runPull).toBeLessThanOrEqual(maxRunPull(p.pull));
     }
   });
 
@@ -82,6 +92,24 @@ describe('fight profiles', () => {
     expect(p.channel_catfish).toEqual(FIGHT_PROFILES.channel_catfish);
     // The bundled profiles are untouched.
     expect(FIGHT_PROFILES.bluegill?.landSec).toBe(6);
+  });
+
+  it('caps a run so that, with the steady pull, it never beats letting go', () => {
+    const p = resolveFightProfiles({ heavy: { pull: FIGHT_LIMITS.pull[1], runPull: FIGHT_LIMITS.runPull[1] } });
+    expect(p.heavy?.runPull).toBeCloseTo(maxRunPull(FIGHT_LIMITS.pull[1]), 9);
+    expect(p.heavy?.runPull).toBeLessThan(FIGHT_LIMITS.runPull[1]);
+  });
+
+  it('treats prototype keys as data, never as the map itself', () => {
+    const viaJson = resolveFightProfiles(JSON.parse('{"__proto__":{"landSec":9},"bluegill":{"landSec":8}}'));
+    expect(Object.getPrototypeOf(viaJson)).toBe(Object.prototype);
+    expect(Object.prototype.hasOwnProperty.call(viaJson, 'landSec')).toBe(false);
+    expect(viaJson.bluegill?.landSec).toBe(8);
+    const ctor = resolveFightProfiles({ constructor: { landSec: 3 }, toString: { pull: 0.1 } });
+    expect(ctor.constructor).toEqual({ ...DEFAULT_FIGHT_PROFILE, landSec: 3 });
+    expect(fightProfileFor('toString', ctor)).toEqual({ ...DEFAULT_FIGHT_PROFILE, pull: 0.1 });
+    const setup = setupFight(fish(1, 'constructor'), GEAR_0, { profiles: ctor });
+    expect(Number.isFinite(setup.pull) && setup.runs.length > 0).toBe(true);
   });
 });
 
@@ -219,23 +247,34 @@ describe('short and forgiving (spec §3), with players who react late', () => {
       zoneDrift: FIGHT_LIMITS.zoneDrift[1],
     };
     const profiles = resolveFightProfiles({ boss: hardest });
-    expect(profiles.boss).toEqual(hardest);
-    expect(landRate('boss', 0.5, GEAR_0, () => player(0.2, true, 60), profiles).rate).toBeGreaterThan(0.8);
+    expect(profiles.boss).toEqual({ ...hardest, runPull: maxRunPull(hardest.pull) });
+    // Played at the median and at the very biggest size (the daily trophy draws from the top 10%).
+    for (const q of [0.5, 1]) {
+      const { rate, medianSec } = landRate('boss', q, GEAR_0, () => player(0.2, true, 60), profiles);
+      expect({ q, rate: rate >= 0.9, short: medianSec < 20 }).toEqual({ q, rate: true, short: true });
+    }
   });
 });
 
 describe('the tutorial catch (assist)', () => {
-  it('can never escape, and lands whatever the player does', () => {
-    for (const policy of [() => false, () => true, player(0.35, false, 60)] as Policy[]) {
-      const setup = setupFight(fish(1, 'bluegill', 0.6), GEAR_0, { assist: true });
-      const end = play(setup, policy, 60, 60);
-      expect(end.outcome).toBe('landed');
-      expect(end.t).toBeLessThan(25);
+  // The tutorial catch is a trophy-quality fish (top 10% of the size curve), of any species.
+  it('can never escape, and lands within maxIdleSec whatever the player does', () => {
+    for (const id of Object.keys(FIGHT_PROFILES)) {
+      for (const q of [0.9, 1]) {
+        for (const mk of [() => () => false, () => () => true, () => player(0.35, false, 60)] as (() => Policy)[]) {
+          const end = play(setupFight(fish(1, id, q), GEAR_0, { assist: true }), mk(), 60, 60);
+          expect(end.outcome).toBe('landed');
+          expect(end.t).toBeLessThanOrEqual(REEL.assist.maxIdleSec + 0.05);
+        }
+      }
     }
   });
 
   it('is quick when played', () => {
-    const setup = setupFight(fish(1, 'bluegill', 0.6), GEAR_0, { assist: true });
-    expect(play(setup, player(0.25, false, 60)).t).toBeLessThan(7);
+    for (const id of Object.keys(FIGHT_PROFILES)) {
+      const end = play(setupFight(fish(1, id, 0.95), GEAR_0, { assist: true }), player(0.25, false, 60));
+      expect({ id, quick: end.t < 12 }).toEqual({ id, quick: true });
+    }
+    expect(play(setupFight(fish(1, 'bluegill', 0.95), GEAR_0, { assist: true }), player(0.25, false, 60)).t).toBeLessThan(7);
   });
 });

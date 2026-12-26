@@ -46,11 +46,14 @@ export const REEL = {
   sizePullSpan: 0.3,
   sizeLandBase: 0.8,
   sizeLandSpan: 0.5,
+  /** Each run's pull is the profile's runPull × size scale × a seeded jitter in this range. */
+  runPullJitter: [0.85, 1.15],
   /**
    * The tutorial catch can't escape, and it lands whatever the player does: out of the zone it
-   * still comes in at `outOfZoneRate` of the reel speed. The rest makes it easy as well.
+   * still comes in at `outOfZoneRate` of the reel speed, and never slower than landing in
+   * `maxIdleSec`. The rest makes it easy as well.
    */
-  assist: { zoneHalfWidthBonus: 0.08, runPullScale: 0.5, landScale: 0.75, outOfZoneRate: 0.25 },
+  assist: { zoneHalfWidthBonus: 0.08, runPullScale: 0.5, landScale: 0.75, outOfZoneRate: 0.25, maxIdleSec: 20 },
   /** The model integrates in steps no longer than this, so 30, 60 and 120 fps play the same. */
   maxStepSec: 1 / 120,
   /** A longer frame (a stall, the app coming back) only advances the fight this much. */
@@ -64,11 +67,11 @@ export const FIGHT_PROFILES: Readonly<Record<string, FightProfile>> = {
   // A bit stubborn, with a gently wandering zone.
   yellow_perch: { pull: 0.05, runEverySec: 3.2, runPull: 0.35, runSec: 0.7, runStrip: 0.025, landSec: 7, zoneDrift: 0.03 },
   // Big head-shaking runs.
-  largemouth_bass: { pull: 0.08, runEverySec: 2.8, runPull: 0.42, runSec: 0.9, runStrip: 0.03, landSec: 9, zoneDrift: 0.04 },
+  largemouth_bass: { pull: 0.08, runEverySec: 2.8, runPull: 0.38, runSec: 0.9, runStrip: 0.03, landSec: 9, zoneDrift: 0.04 },
   // Lively: frequent short runs and a zone that won't sit still.
   rainbow_trout: { pull: 0.06, runEverySec: 2.2, runPull: 0.38, runSec: 0.6, runStrip: 0.025, landSec: 8, zoneDrift: 0.07 },
   // Heavy: a strong steady pull and long, slow runs.
-  channel_catfish: { pull: 0.12, runEverySec: 4.5, runPull: 0.38, runSec: 1.4, runStrip: 0.035, landSec: 11, zoneDrift: 0.02 },
+  channel_catfish: { pull: 0.12, runEverySec: 4.2, runPull: 0.34, runSec: 1.6, runStrip: 0.035, landSec: 11, zoneDrift: 0.02 },
 };
 
 /** For a species without its own profile (e.g. a future season's fish before its tuning lands). */
@@ -76,18 +79,29 @@ export const DEFAULT_FIGHT_PROFILE: FightProfile = FIGHT_PROFILES.yellow_perch a
 
 const FIELDS: readonly (keyof FightProfile)[] = ['pull', 'runEverySec', 'runPull', 'runSec', 'runStrip', 'landSec', 'zoneDrift'];
 
-/** Limits that keep every fight winnable, whatever a remote payload says. */
+/**
+ * Limits that keep every fight winnable, whatever a remote payload says. `runPull` is also capped
+ * by `maxRunPull(pull)`. The reel test plays the hardest profile these allow, at the biggest size.
+ */
 export const FIGHT_LIMITS: Readonly<Record<keyof FightProfile, readonly [number, number]>> = {
-  // pull + runPull stays close to fallPerSec, so letting go stops a run from pulling the line
-  // tight, or nearly. The reel test plays the hardest profile these allow and still lands it.
   pull: [0, 0.13],
-  runEverySec: [2, 20],
+  runEverySec: [2.2, 20],
   runPull: [0, 0.42],
   runSec: [0.1, 1.6],
-  runStrip: [0, 0.04],
-  landSec: [2, 15],
+  runStrip: [0, 0.035],
+  landSec: [2, 11],
   zoneDrift: [0, 0.08],
 };
+
+const MAX_SIZE_SCALE = REEL.sizePullBase + REEL.sizePullSpan;
+
+/**
+ * The strongest run a fish with this steady pull may have: at the biggest size and the top of the
+ * jitter, pull + run still doesn't beat letting go, so a run can never drag the line tight.
+ */
+export function maxRunPull(pull: number): number {
+  return Math.max(0, (REEL.fallPerSec - pull * MAX_SIZE_SCALE) / (MAX_SIZE_SCALE * REEL.runPullJitter[1]));
+}
 
 const isValid = (field: keyof FightProfile, v: unknown): v is number => {
   const [min, max] = FIGHT_LIMITS[field];
@@ -104,12 +118,15 @@ export function resolveFightProfiles(overrides?: unknown): Record<string, FightP
   for (const [id, p] of Object.entries(FIGHT_PROFILES)) out[id] = { ...p };
   if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) return out;
   for (const [id, raw] of Object.entries(overrides as Record<string, unknown>)) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    const profile: FightProfile = { ...(out[id] ?? DEFAULT_FIGHT_PROFILE) };
+    // Assigning `out.__proto__` would replace the map's prototype instead of adding a species.
+    if (id === '__proto__' || !raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const base = Object.prototype.hasOwnProperty.call(out, id) ? (out[id] as FightProfile) : DEFAULT_FIGHT_PROFILE;
+    const profile: FightProfile = { ...base };
     for (const field of FIELDS) {
       const v = (raw as Record<string, unknown>)[field];
       if (isValid(field, v)) profile[field] = v;
     }
+    profile.runPull = Math.min(profile.runPull, maxRunPull(profile.pull));
     out[id] = profile;
   }
   return out;
