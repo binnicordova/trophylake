@@ -1,8 +1,8 @@
 // The 2D fishing HUD over the lake (design §4 screens 02–05): the cast ring and power capsule, the
 // bite cue and HOOK!, the tension bar and reel button, and the catch-result card. It switches on the
 // controller's phase; everything that moves per frame is an Animated value (FishingController).
-import { memo, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { markPerf, perfMarks } from '../../scene/frameStats';
+import { memo, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { markPerf } from '../../scene/frameStats';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import type { CatchChoice, CatchReward } from '../../config/economy';
@@ -246,9 +246,8 @@ function Layer({ on, children }: { on: boolean; children: ReactNode }) {
 /** FishingHud subscribed to the controller itself, so phase changes re-render only the HUD, not the screen. */
 export function FishingHudConnected(props: Omit<FishingHudProps, 'hud'>) {
   const hud = useSyncExternalStore(props.controller.subscribe, props.controller.snapshot);
-  const renderAt = useRef(0);
-  renderAt.current = perfMarks.on ? performance.now() : 0;
-  useLayoutEffect(() => markPerf(`commit:hud ${Math.round(performance.now() - renderAt.current)}ms`));
+  // Render-to-commit measured 3–5 ms on the emulator (dev bundle), so only the commit is marked.
+  useLayoutEffect(() => markPerf('commit:hud'));
   return <FishingHud {...props} hud={hud} />;
 }
 
