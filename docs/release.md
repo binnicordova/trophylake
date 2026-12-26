@@ -2,7 +2,7 @@
 
 Trophy Lake is **OTA-first**: most changes reach players as EAS Updates without a store review. A new store binary is built only when the native layer changes. Seasons ship as **data** (`season_config_json` in remote config) where possible, so a new season needs neither.
 
-- EAS project: `@llaapp/trophylake`. Android package `com.binnicordova.trophylake`.
+- EAS project: `@llaapp/trophylake`, project ID `c7144f45-3464-45c4-8a08-93618d7ce0dc` (`extra.eas.projectId` in `app.json`; update URL `https://u.expo.dev/c7144f45-3464-45c4-8a08-93618d7ce0dc`). Android package `com.binnicordova.trophylake`.
 - Channels: `preview` (internal APK builds, QA) and `production` (Google Play builds).
 - `runtimeVersion: { "policy": "fingerprint" }`: the runtime is a hash of the native project. An update only installs on binaries with the same fingerprint, so a JS update can never reach an older binary that lacks a native module it needs.
 - Android `versionCode` lives on EAS (`appVersionSource: remote`) and auto-increments on every production build. `expo.version` in `app.json` is the user-visible version name.
