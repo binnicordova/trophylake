@@ -58,3 +58,13 @@ The `submit.production` profile uploads to the **production** track as a **draft
 ## Store metadata
 
 The privacy policy is `docs/privacy/index.html`, served by GitHub Pages at https://binnicordova.github.io/trophylake/privacy/. Share links go through https://binnicordova.github.io/trophylake/go/share/ (redirect to the Play listing with `referrer=utm_source%3Dshare`).
+
+### Release checklist: what the privacy policy depends on
+
+Check these on every release candidate. If one isn't true, the privacy policy is wrong. Fix the setting or update the policy and the Data safety form first.
+
+- [ ] **Google Ads Data Processing Terms accepted:** GA Admin → **Account settings** → Data processing terms. Without them Google doesn't process the Analytics data as our processor.
+- [ ] **GA data retention:** event data **2 months**, user data **14 months** (the policy states both). GA Admin → Data collection and modification → **Data retention**.
+- [ ] **Google signals is off**, and the GA property has **no Google Ads or AdMob link** (GA Admin → Product links). Otherwise "Advertising features … are turned off" is false.
+- [ ] **No advertising ID:** the release build sets `google_analytics_adid_collection_enabled=false` and `google_analytics_default_allow_ad_personalization_signals=false`, and `com.google.android.gms.permission.AD_ID` is in `android.blockedPermissions`. Confirm in the AAB manifest with `bundletool dump manifest --bundle <file>.aab`.
+- [ ] **Analytics sends only the spec §7 events and user properties** (`src/data/types.ts`). There are no user IDs or free text in Crashlytics custom keys.

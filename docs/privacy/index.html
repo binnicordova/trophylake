@@ -64,6 +64,9 @@
       <li>session information, such as when the app was opened and how long it was used;</li>
       <li>your answer, if you choose to give one, to the optional "How did you find Trophy Lake?" question (a choice from
         a list);</li>
+      <li>a few game-state values, such as the current season, which version of an offer you saw, roughly how often you
+        have shared, a rough performance tier for your device, and whether you have bought anything or own a season pass
+        (always "no" in this version, which has no purchases);</li>
       <li>technical information: app version, device model, Android version, screen size, language and a
         performance sample (frame rate);</li>
       <li>your approximate location (country, region or city), which Google works out from your IP address. Google
@@ -82,17 +85,21 @@
     <p>
       If the app crashes or hits a serious error, Firebase Crashlytics, a service of Google, sends us a crash report: the
       technical stack trace, the state of the app at the time (for example which screen was open), device model, Android
-      version, free memory and storage, the time of the crash, and a random Crashlytics installation identifier used to
-      count how many installs a crash affects. We use crash reports only to find and fix bugs. Google keeps crash reports
-      and their identifiers for 90 days.
+      version, free memory and storage, the time of the crash, and random installation identifiers (a Crashlytics
+      installation identifier and a Firebase installation ID) used to count how many installs a crash affects. We use
+      crash reports only to find and fix bugs. Crashlytics keeps crash reports and the identifiers attached to them for
+      90 days.
     </p>
 
     <h2>How Firebase data is handled</h2>
     <p>
-      Firebase data is sent over an encrypted (HTTPS) connection and processed by Google on our behalf under the
-      <a href="https://firebase.google.com/terms/data-processing-terms">Firebase data processing terms</a>. We don't
-      share it with anyone else, and we can't link it to your name because we never have it. Clearing the app's storage
-      or uninstalling the app resets the identifiers; data linked to an old identifier is deleted on the schedule above.
+      Firebase data is sent over an encrypted (HTTPS) connection and processed by Google on our behalf. Crash reports are
+      processed under the <a href="https://firebase.google.com/terms/data-processing-terms">Firebase Data Processing and
+      Security Terms</a>. Gameplay statistics are processed under the
+      <a href="https://marketingplatform.google.com/about/analytics/terms/us/">Google Analytics Terms of Service</a> and
+      the <a href="https://business.safety.google/adsprocessorterms/">Google Ads Data Processing Terms</a>. We don't
+      share this data with anyone else, and we can't link it to your name because we never have it. Clearing the app's
+      storage or uninstalling the app resets these identifiers, so new data isn't linked to the old ones.
       See <a href="https://firebase.google.com/support/privacy">Privacy and Security in Firebase</a> and
       <a href="https://policies.google.com/privacy">Google's privacy policy</a>.
     </p>
@@ -138,8 +145,8 @@
 
     <h2>Children</h2>
     <p>
-      The app is not directed at children under 13 and does not knowingly collect personal information from anyone,
-      including children.
+      The app is not directed at children under 13, and we do not knowingly collect personal information from children
+      under 13.
     </p>
 
     <h2>Changes to this policy</h2>
