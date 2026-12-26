@@ -1,6 +1,7 @@
 import { MemoryPlayerRepo } from '../data/adapters/stub/stubs';
-import { ECONOMY } from '../config/economy';
+import { ECONOMY, resolveEconomy } from '../config/economy';
 import { createDebugBridge, parseDebugCommand } from '../debug/bridge';
+import { generateFish } from '../game/fish';
 import { createGameStore, initialSave, SAVE_KEY, SAVE_VERSION } from './gameStore';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -73,8 +74,9 @@ describe('game store', () => {
     const store = createGameStore(repo);
     await flush();
     expect(store.getState().coins).toBe(7);
-    expect(store.getState().gear).toEqual({ rod: 2, reel: 0, lure: 0, boat: 0 });
+    expect(store.getState().gear).toEqual({ rod: 2, reel: 0, line: 0, lure: 0, boat: 0 });
     expect(store.getState().catchesTotal).toBe(0);
+    expect(store.getState().collection).toEqual([]);
   });
 
   it.each([0, SAVE_VERSION + 1])('keeps a save written with version %i', async (version) => {
@@ -83,6 +85,117 @@ describe('game store', () => {
     await flush();
     expect(store.getState()).toMatchObject({ hydrated: true, coins: SAVED_COINS, xp: 40 });
     expect(JSON.parse(repo.data.get(SAVE_KEY)!)).toMatchObject({ state: { coins: SAVED_COINS }, version: SAVE_VERSION });
+  });
+
+  it('keeps, releases and sells catches', async () => {
+    const store = createGameStore(new MemoryPlayerRepo());
+    await flush();
+    const fish = generateFish(1, 'bluegill');
+    const { resolveCatch } = store.getState();
+
+    expect(resolveCatch(fish, 'sell', 1000)).toEqual({ coins: expect.any(Number), xp: ECONOMY.catchXp });
+    expect(store.getState().coins).toBeGreaterThan(ECONOMY.startingCoins);
+    expect(store.getState().collection).toHaveLength(0);
+
+    const xpBefore = store.getState().xp;
+    resolveCatch(fish, 'release', 2000);
+    expect(store.getState().xp).toBeGreaterThan(xpBefore + ECONOMY.catchXp);
+
+    resolveCatch(fish, 'keep', 3000);
+    const kept = store.getState().collection;
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ fish, keptAt: 3000, mounted: false });
+    expect(store.getState()).toMatchObject({ catchesTotal: 3, lastCatch: { speciesId: 'bluegill', weightLb: fish.weightLb, at: 3000 } });
+
+    expect(store.getState().mountTrophy('nope')).toBe(false);
+    expect(store.getState().mountTrophy(kept[0]!.id)).toBe(true);
+    expect(store.getState().collection[0]!.mounted).toBe(true);
+  });
+
+  it('refuses Keep when the collection is full', async () => {
+    // Remote config can't go below 100 (economy RULES); the store itself still honours any capacity.
+    const economy = { ...resolveEconomy(), collectionCapacity: 1 };
+    const store = createGameStore(new MemoryPlayerRepo(), { economy });
+    await flush();
+    const fish = generateFish(2, 'yellow_perch');
+    expect(store.getState().resolveCatch(fish, 'keep')).not.toBeNull();
+    expect(store.getState().resolveCatch(fish, 'keep')).toBeNull();
+    expect(store.getState()).toMatchObject({ catchesTotal: 1 });
+    expect(store.getState().resolveCatch(fish, 'sell')).not.toBeNull();
+  });
+
+  it('buys gear with coins only, up to the top tier', async () => {
+    const store = createGameStore(new MemoryPlayerRepo());
+    await flush();
+    expect(store.getState().buyGear('line')).toBe(false); // 50 coins < 120
+    store.getState().grantCoins(1_000_000);
+    const before = store.getState().coins;
+    expect(store.getState().buyGear('line')).toBe(true);
+    expect(store.getState().gear.line).toBe(1);
+    expect(store.getState().coins).toBe(before - ECONOMY.gearTierCosts[1]!);
+    for (let i = 0; i < 10; i += 1) store.getState().buyGear('line');
+    expect(store.getState().gear.line).toBe(ECONOMY.gearTierCosts.length - 1);
+  });
+
+  it('collection, coins and gear survive a relaunch', async () => {
+    const repo = new MemoryPlayerRepo();
+    const a = createGameStore(repo);
+    await flush();
+    a.getState().grantCoins(500);
+    a.getState().buyGear('boat');
+    a.getState().resolveCatch(generateFish(3, 'rainbow_trout'), 'keep', 42);
+    await flush();
+
+    const b = createGameStore(repo); // a fresh launch reading the same storage
+    await flush();
+    expect(b.getState().gear.boat).toBe(1);
+    expect(b.getState().coins).toBe(a.getState().coins);
+    expect(b.getState().collection).toEqual(a.getState().collection);
+  });
+
+  it('drops saved collection entries that are not fish', async () => {
+    const repo = new MemoryPlayerRepo();
+    const good = { id: 'c1-3', fish: generateFish(3, 'bluegill'), keptAt: 1, mounted: 'yes' };
+    const state = { ...initialSave(), collection: [good, { id: 'c2' }, 'fish', good] };
+    await repo.save(SAVE_KEY, JSON.stringify({ state, version: SAVE_VERSION }));
+    const store = createGameStore(repo);
+    await flush();
+    expect(store.getState().collection).toEqual([{ ...good, mounted: false }]);
+  });
+
+  it('drops kept fish with broken fields, and keeps unknown species for an OTA rollback', async () => {
+    const repo = new MemoryPlayerRepo();
+    const fish = generateFish(5, 'bluegill');
+    const entry = (id: string, f: unknown, keptAt: unknown = 1) => ({ id, fish: f, keptAt, mounted: false });
+    const future = entry('c3', { ...fish, speciesId: 'future_species' });
+    const state = {
+      ...initialSave(),
+      collection: [
+        entry('c1', { speciesId: 'not_a_species', weightLb: -5, lengthCm: 0, genes: {} }),
+        entry('c2', { ...fish, genes: { ...fish.genes, colors: 7 } }),
+        entry('c4', { ...fish, rarity: 'mythic' }),
+        entry('c5', fish, -Infinity),
+        entry('c6', { ...fish, genes: { ...fish.genes, colors: { ...fish.genes.colors, fin: 'red' } } }),
+        entry('c7', { ...fish, sizeQuantile: 1.5 }),
+        future,
+      ],
+    };
+    await repo.save(SAVE_KEY, JSON.stringify({ state, version: SAVE_VERSION }));
+    const store = createGameStore(repo);
+    await flush();
+    expect(store.getState().collection).toEqual([future]);
+  });
+
+  it('never repeats a kept-fish id when a corrupt save reset the catch counter', async () => {
+    const repo = new MemoryPlayerRepo();
+    const fish = generateFish(9, 'bluegill');
+    const state = { ...initialSave(), catchesTotal: 0, collection: [{ id: `c1-${fish.seed}`, fish, keptAt: 1, mounted: false }] };
+    await repo.save(SAVE_KEY, JSON.stringify({ state, version: SAVE_VERSION }));
+    const store = createGameStore(repo);
+    await flush();
+    store.getState().resolveCatch(fish, 'keep', 2);
+    const ids = store.getState().collection.map((k) => k.id);
+    expect(new Set(ids).size).toBe(2);
   });
 
   it('writes nothing until the save has loaded', async () => {
@@ -131,7 +244,7 @@ describe('game store', () => {
     const store = createGameStore(repo);
     await flush();
     expect(store.getState()).toMatchObject({ coins: 7, xp: 0, catchesTotal: 0, lastCatch: null });
-    expect(store.getState().gear).toEqual({ rod: 2, reel: 0, lure: 0, boat: 0 });
+    expect(store.getState().gear).toEqual({ rod: 2, reel: 0, line: 0, lure: 0, boat: 0 });
     store.getState().grantCoins(3);
     expect(store.getState().coins).toBe(10);
   });
