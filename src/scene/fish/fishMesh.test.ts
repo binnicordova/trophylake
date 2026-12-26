@@ -121,4 +121,42 @@ describe('wiggle', () => {
     expect(headMove).toBe(0);
     expect(tailMove).toBeGreaterThan(0.02);
   });
+
+  it('sends the body wave from head to tail, the way a fish swims', () => {
+    // A row of points along the body at mid-depth; find where the sideways offset peaks.
+    const xs = Array.from({ length: 81 }, (_, i) => 0.3 - i * 0.01);
+    const rest = new Float32Array(xs.flatMap((x) => [x, 0, 0]));
+    const out = new Float32Array(rest.length);
+    const crestAt = (t: number) => {
+      wiggle(rest, out, t, 0.05);
+      // Normalise by the head-to-tail growth so we track the wave's phase, not its envelope.
+      let best = -Infinity;
+      let bestX = 0;
+      xs.forEach((x, i) => {
+        const w = Math.min(1, Math.max(0, (0.3 - x) / 0.8));
+        if (w < 0.2) return;
+        const v = (out[i * 3 + 2] as number) / (w * w);
+        if (v > best) {
+          best = v;
+          bestX = x;
+        }
+      });
+      return bestX;
+    };
+    const a = crestAt(0.05);
+    const b = crestAt(0.1);
+    expect(b).toBeLessThan(a);
+  });
+});
+
+describe('pattern scale', () => {
+  it('clamps a zero or negative patternScale instead of painting everything or nothing', () => {
+    const base = generateFish(21, 'largemouth_bass');
+    const withScale = (patternScale: number) =>
+      buildFishMesh({ ...base, genes: { ...base.genes, pattern: 'barred', patternDensity: 1, patternScale } });
+    const distinct = (m: ReturnType<typeof buildFishMesh>) => faceColors(m.colors).size;
+    expect(distinct(withScale(0))).toBe(distinct(withScale(0.5)));
+    expect(distinct(withScale(-3))).toBe(distinct(withScale(0.5)));
+    expect(distinct(withScale(Number.NaN))).toBe(distinct(withScale(1)));
+  });
 });

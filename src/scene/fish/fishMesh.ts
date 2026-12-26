@@ -89,7 +89,9 @@ interface Palette {
  * (0) → belly (1). `ring` and `side` pick the face's quad, `half` which of its two triangles.
  */
 function bodyColor(fish: Fish, p: Palette, u: number, v: number, ring: number, side: number, half: number, spots: ReadonlySet<number>): Rgb {
-  const { patternDensity: density, patternScale: scale } = fish.genes;
+  const { patternDensity: density } = fish.genes;
+  // isFish only checks it's finite: 0 would paint the whole body, a negative value nothing.
+  const scale = clamp(Number.isFinite(fish.genes.patternScale) ? fish.genes.patternScale : 1, 0.5, 1.5);
   const ground = v > 0.64 ? p.belly : v > 0.56 ? mix(p.base, p.belly, 0.5) : p.base;
   const cell = ring * FISH_SIDES + side;
   const bars = Math.round(4 + clamp(density, 0, 1) * 4);
@@ -277,7 +279,8 @@ export function buildFishMesh(fish: Fish): FishMeshData {
 }
 
 /**
- * Swims the fish: a side-to-side wave that grows toward the tail, so the head stays steady.
+ * Swims the fish: a side-to-side wave that grows toward the tail, so the head stays steady. The
+ * wave travels head → tail (crests move toward -x), as a real fish's body wave does.
  * Writes `out` from the rest pose `rest` (both xyz arrays of the same length). Cheap enough for
  * every frame: about 900 vertices.
  */
@@ -288,6 +291,6 @@ export function wiggle(rest: Float32Array, out: Float32Array, timeSec: number, a
     const w = clamp((0.3 - x) / 0.8, 0, 1);
     out[i] = x;
     out[i + 1] = rest[i + 1] as number;
-    out[i + 2] = (rest[i + 2] as number) + amplitude * w * w * Math.sin(phase - x * 5);
+    out[i + 2] = (rest[i + 2] as number) + amplitude * w * w * Math.sin(phase + x * 5);
   }
 }

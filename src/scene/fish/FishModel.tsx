@@ -20,7 +20,8 @@ export function FishModel({ fish, swim = true, amplitude = 0.05, lifeSize = true
   const data = useMemo(() => buildFishMesh(fish), [fish]);
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(data.positions.slice(), 3));
+    // Rewritten every frame while the fish swims, so hint GL that it's dynamic.
+    geo.setAttribute('position', new THREE.BufferAttribute(data.positions.slice(), 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
     geo.computeBoundingSphere();
     // The wiggle moves vertices sideways; grow the bounds so the fish is never culled mid-swing.
@@ -33,6 +34,13 @@ export function FishModel({ fish, swim = true, amplitude = 0.05, lifeSize = true
   );
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => material.dispose(), [material]);
+  // Turning the swim off (Reduce motion, photo mode) restores the rest pose instead of freezing mid-bend.
+  useEffect(() => {
+    if (swim) return;
+    const attr = geometry.getAttribute('position') as THREE.BufferAttribute;
+    (attr.array as Float32Array).set(data.positions);
+    attr.needsUpdate = true;
+  }, [swim, geometry, data]);
 
   useFrame(({ clock }) => {
     if (!swim) return;
