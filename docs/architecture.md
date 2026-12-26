@@ -51,6 +51,7 @@ The rest of the app imports only these interfaces and `getRepos()` from `src/dat
 - **Per-frame values never go in the store:** fps, camera, line tension and anything else that changes every frame. They live in refs or module-level objects (for example `src/scene/frameStats.ts`), which the UI polls.
 - **Economy numbers live in `src/config/economy.ts`.** Remote overrides come from `ConfigRepo`, and the progression curve has unit tests.
 - **Randomness that must match across devices** uses the seeded RNG in `src/game/rng.ts` (mulberry32, 32-bit integer math). It never uses `Math.random`. The same UTC date gives the same lake and fish everywhere, and tests cover that.
+- **Fish come from `src/game/fish/`.** `generateFish(seed, speciesId)` combines a species template (`species.ts`: a quantile size curve, a length³ weight curve, colours and body proportions) with seeded rarity, pattern, colour and body genes. It uses only basic arithmetic, so Hermes and V8 give identical fish, and golden-value tests pin that. `percentileInLake(weightLb, lakeSeed)` ranks a catch against the lake's 1000 seeded fish for the share line. Saved catches keep their generated values, so a template change never alters a player's collection; bump `FISH_GENERATOR_VERSION` when you change what a seed produces.
 
 ## 3D render rules (`src/scene/`)
 | Rule | How |
