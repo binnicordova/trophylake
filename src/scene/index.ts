@@ -1,0 +1,5 @@
+export { LakeCanvas, type LakeCanvasProps } from './LakeCanvas';
+export { LakeScene } from './LakeScene';
+export { frameStats, recentFrameTimes, summarizeFrameTimes, type FpsSummary } from './frameStats';
+export { toScenePalette, PALETTE_ROLES, type ScenePalette } from './palette';
+export { MAX_DPR, FPS_CAP } from './renderPolicy';

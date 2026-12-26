@@ -59,8 +59,9 @@ The rest of the app imports only these interfaces and `getRepos()` from `src/dat
 |---|---|
 | About 100 draw calls or fewer | One `InstancedMesh` per prop kind. The home lake is 10 calls. The HUD shows `calls` |
 | Pixel ratio ≤ 2 | R3F native always renders at `PixelRatio.get()`, so `LakeCanvas` renders a smaller GL view and scales it up (`renderPolicy.canvasScale`) |
-| 60 fps cap | `frameloop="never"`, with `CappedDriver` calling `advance()` at most 60 times a second (90/120 Hz screens don't double the work) |
-| No frames when inactive | `AppState` other than `active` unmounts the driver. The background costs 0 frames |
+| 60 fps cap | `frameloop="never"`, with `CappedDriver` calling `advance()` at most 60 times a second. `renderPolicy.capFrame` keeps the cap's phase, so 75/90/120/144 Hz screens all get 60 fps, and resyncs after a stall instead of bursting |
+| Clock in seconds | The cap maths runs in rAF milliseconds, but `advance()` gets **seconds** (with `frameloop="never"` R3F sets `clock.elapsedTime` to the value passed), so `clock` and `useFrame` `delta` are in seconds |
+| No frames when inactive | `AppState` other than `active`, or a screen that isn't focused (`useIsFocused`, e.g. `/debug` on top of Home), unmounts the driver. The background costs 0 frames |
 | Resume insurance | `canvas_remount_on_resume` (remote config, off by default) remounts the Canvas on resume |
 | Look | Flat-shaded `MeshLambertMaterial`, vertex and instance colours, no textures, procedural primitives |
 | Palette | 8 colours per water, in `PALETTE_ROLES` order (`src/scene/palette.ts`), so a new season is a palette swap |

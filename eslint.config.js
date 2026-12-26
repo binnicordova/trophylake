@@ -77,6 +77,11 @@ module.exports = defineConfig([
     },
   },
   {
+    // R3F JSX (<mesh>, <primitive object>, <color attach>) uses three.js props, not DOM props.
+    files: ['src/scene/**/*.tsx'],
+    rules: { 'react/no-unknown-property': 'off' },
+  },
+  {
     files: ['__tests__/**', '**/*.test.{ts,tsx}', 'scripts/**'],
     rules: {
       '@typescript-eslint/no-require-imports': 'off',
