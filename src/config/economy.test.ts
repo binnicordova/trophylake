@@ -1,4 +1,18 @@
-import { ECONOMY, gearTierCost, levelForXp, releaseXp, resolveEconomy, seasonTierForXp, sellValue, xpForLevel } from './economy';
+import {
+  catchReward,
+  ECONOMY,
+  GEAR_SLOTS,
+  gearStats,
+  gearTierCost,
+  levelForXp,
+  maxGearTier,
+  nextGearCost,
+  releaseXp,
+  resolveEconomy,
+  seasonTierForXp,
+  sellValue,
+  xpForLevel,
+} from './economy';
 
 describe('progression curve', () => {
   it('starts at level 1 with 0 XP', () => {
@@ -39,7 +53,7 @@ describe('progression curve', () => {
 
 describe('rewards', () => {
   it('sell value grows with weight and rarity', () => {
-    expect(sellValue(4.2, 'common')).toBe(22);
+    expect(sellValue(4.2, 'common')).toBe(33);
     expect(sellValue(4.2, 'rare')).toBeGreaterThan(sellValue(4.2, 'uncommon'));
     expect(sellValue(-3, 'common')).toBe(ECONOMY.sellCoinsBase);
   });
@@ -55,6 +69,41 @@ describe('rewards', () => {
       expect(gearTierCost(t)!).toBeGreaterThan(gearTierCost(t - 1)!);
     }
     expect(gearTierCost(99)).toBeUndefined();
+  });
+
+  it('a catch gives catch XP, and Sell or Release add their reward', () => {
+    const fish = { weightLb: 2, rarity: 'uncommon' as const };
+    expect(catchReward(fish, 'keep')).toEqual({ coins: 0, xp: ECONOMY.catchXp });
+    expect(catchReward(fish, 'sell')).toEqual({ coins: sellValue(2, 'uncommon'), xp: ECONOMY.catchXp });
+    expect(catchReward(fish, 'release')).toEqual({ coins: 0, xp: ECONOMY.catchXp + releaseXp(2) });
+  });
+
+  it('every gear slot has an effect per tier, and upgrades only help', () => {
+    for (const slot of GEAR_SLOTS) {
+      const tiers = ECONOMY.gearEffects[slot];
+      expect(tiers).toHaveLength(ECONOMY.gearTierCosts.length);
+      for (let t = 1; t < tiers.length; t += 1) {
+        // The lure shortens the bite wait; everything else grows.
+        if (slot === 'lure') expect(tiers[t]!).toBeLessThan(tiers[t - 1]!);
+        else expect(tiers[t]!).toBeGreaterThan(tiers[t - 1]!);
+      }
+    }
+  });
+
+  it('gear stats read the tier, clamped to the range', () => {
+    const start = gearStats({ rod: 0, reel: 0, line: 0, lure: 0, boat: 0 });
+    expect(start).toEqual({ zoneBonus: 0, reelSpeed: 1, lineGraceSec: 1.5, biteWaitScale: 1, sizeBias: 1 });
+    const maxed = gearStats({ rod: 99, reel: 5, line: 5, lure: 5, boat: -3 });
+    expect(maxed).toMatchObject({ zoneBonus: 0.15, reelSpeed: 1.4, lineGraceSec: 2.5, biteWaitScale: 0.66, sizeBias: 1 });
+  });
+
+  it('next gear cost stops at the top tier', () => {
+    expect(nextGearCost('rod', 0)).toBe(ECONOMY.gearTierCosts[1]);
+    expect(maxGearTier('rod')).toBe(ECONOMY.gearTierCosts.length - 1);
+    expect(nextGearCost('rod', maxGearTier('rod'))).toBeUndefined();
+    const shortReel = resolveEconomy({ gearEffects: { reel: [1, 1.5] } });
+    expect(maxGearTier('reel', shortReel)).toBe(1);
+    expect(nextGearCost('reel', 1, shortReel)).toBeUndefined();
   });
 
   it('season tiers cap at the pass length', () => {
@@ -90,6 +139,12 @@ describe('resolveEconomy (remote overrides)', () => {
     expect(e.rarityMultiplier.rare).toBe(4);
     expect(e.rarityMultiplier.legendary).toBe(ECONOMY.rarityMultiplier.legendary);
     expect(e.gearTierCosts).toEqual([0, 100, 300]);
+
+    const g = resolveEconomy({ gearEffects: { rod: [0, 0.5], reel: [1, 0], line: 'long', boat: [] } });
+    expect(g.gearEffects.rod).toEqual([0, 0.5]);
+    expect(g.gearEffects.reel).toEqual(ECONOMY.gearEffects.reel); // a 0 reel speed is rejected
+    expect(g.gearEffects.line).toEqual(ECONOMY.gearEffects.line);
+    expect(g.gearEffects.boat).toEqual(ECONOMY.gearEffects.boat);
   });
 
   it('ignores values that would break progression', () => {
@@ -102,6 +157,10 @@ describe('resolveEconomy (remote overrides)', () => {
 
     expect(resolveEconomy({ xpCurveExponent: 0.5 }).xpCurveExponent).toBe(ECONOMY.xpCurveExponent);
     expect(resolveEconomy({ maxLevel: 12.5 }).maxLevel).toBe(ECONOMY.maxLevel);
+    expect(resolveEconomy({ collectionCapacity: 0 }).collectionCapacity).toBe(ECONOMY.collectionCapacity);
+    expect(resolveEconomy({ collectionCapacity: 99 }).collectionCapacity).toBe(ECONOMY.collectionCapacity);
+    expect(resolveEconomy({ collectionCapacity: 250.5 }).collectionCapacity).toBe(ECONOMY.collectionCapacity);
+    expect(resolveEconomy({ collectionCapacity: 1000 }).collectionCapacity).toBe(1000);
     expect(resolveEconomy({ gearTierCosts: [300, 0, 100] }).gearTierCosts).toEqual([0, 100, 300]);
 
     // The boundaries are still allowed.
@@ -112,6 +171,8 @@ describe('resolveEconomy (remote overrides)', () => {
   it('never mutates the bundled defaults', () => {
     const e = resolveEconomy({ rarityMultiplier: { common: 9 } });
     e.gearTierCosts.push(1);
+    e.gearEffects.rod.push(1);
+    expect(ECONOMY.gearEffects.rod).toHaveLength(6);
     expect(ECONOMY.rarityMultiplier.common).toBe(1);
     expect(ECONOMY.gearTierCosts).toHaveLength(6);
   });
