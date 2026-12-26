@@ -42,9 +42,15 @@
       "policy": "fingerprint"
     },
     "updates": {
+      "url": "https://u.expo.dev/c7144f45-3464-45c4-8a08-93618d7ce0dc",
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c7144f45-3464-45c4-8a08-93618d7ce0dc"
+      }
     }
   }
 }
