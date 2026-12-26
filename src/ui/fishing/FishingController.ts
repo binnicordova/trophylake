@@ -146,6 +146,7 @@ export class FishingController implements FishingRuntime {
   }
 
   hook() {
+    this.holding = false; // a finger left down from an earlier fight doesn't count
     this.apply(hook(this.state, this.ctx));
   }
 

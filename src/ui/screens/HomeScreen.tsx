@@ -1,5 +1,5 @@
 import { Link, useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { catchReward, gearStats, type CatchChoice } from '../../config/economy';
@@ -10,7 +10,7 @@ import { FishingRig, frameStats, LakeCanvas, LakeScene, toScenePalette, type Fig
 import { useGameStore } from '../../state';
 import { FpsHud } from '../components/FpsHud';
 import { FishingController } from '../fishing/FishingController';
-import { FishingHud } from '../fishing/FishingHud';
+import { FishingHudConnected } from '../fishing/FishingHud';
 import { COPY } from '../fishing/hudModel';
 import { colors } from '../theme';
 
@@ -53,7 +53,14 @@ export function HomeScreen() {
       },
     });
   });
-  const hud = useSyncExternalStore(controller.subscribe, controller.snapshot);
+  // Narrow subscriptions: the screen (and the canvas under it) re-renders only when the hooked fish
+  // changes or the dock goes idle / busy, not on every phase, zone or run change. The HUD subscribes itself.
+  const hudFish = useSyncExternalStore(controller.subscribe, () => controller.snapshot().fish);
+  const idle = useSyncExternalStore(controller.subscribe, () => controller.snapshot().phase === 'idle');
+  const lineOut = useSyncExternalStore(controller.subscribe, () => {
+    const p = controller.snapshot().phase;
+    return p === 'casting' || p === 'waiting';
+  });
 
   useEffect(() => {
     useGameStore.getState().setScreen('home');
@@ -73,11 +80,11 @@ export function HomeScreen() {
 
   // Debug bridge: `force_bite` works while the line is in the air or the water.
   useEffect(() => {
-    if (hud.phase !== 'casting' && hud.phase !== 'waiting') return;
+    if (!lineOut) return;
     return debugBridge.onForceBite(() => {
       controller.forceBite();
     });
-  }, [hud.phase, controller]);
+  }, [lineOut, controller]);
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -109,11 +116,13 @@ export function HomeScreen() {
     [showDebug],
   );
 
-  const rigFish = pending ?? hud.fish;
-  const fishing = hud.phase !== 'idle' || pending !== null;
+  const rigFish = pending ?? hudFish;
+  const fishing = !idle || pending !== null;
 
-  return (
-    <View style={[styles.root, { backgroundColor: palette.sky }]}>
+  const showing = pending !== null;
+  // The canvas subtree only changes with these; coin, toast and HUD updates don't touch the R3F tree.
+  const scene = useMemo(
+    () => (
       <LakeCanvas
         background={palette.sky}
         focused={focused}
@@ -123,8 +132,15 @@ export function HomeScreen() {
         }}
       >
         <LakeScene palette={palette} orbit={false} />
-        <FishingRig runtime={controller} fish={rigFish} showing={pending !== null} onFightFrames={onFightFrames} />
+        <FishingRig runtime={controller} fish={rigFish} showing={showing} onFightFrames={onFightFrames} />
       </LakeCanvas>
+    ),
+    [palette, focused, showDebug, controller, rigFish, showing, onFightFrames],
+  );
+
+  return (
+    <View style={[styles.root, { backgroundColor: palette.sky }]}>
+      {scene}
 
       <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
         {!fishing && <Text style={styles.title}>Trophy Lake</Text>}
@@ -133,9 +149,8 @@ export function HomeScreen() {
         </Text>
       </View>
 
-      <FishingHud
+      <FishingHudConnected
         controller={controller}
-        hud={hud}
         pending={pending}
         rewardFor={rewardFor}
         onChoice={onChoice}

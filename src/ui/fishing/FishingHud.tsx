@@ -1,7 +1,7 @@
 // The 2D fishing HUD over the lake (design §4 screens 02–05): the cast ring and power capsule, the
 // bite cue and HOOK!, the tension bar and reel button, and the catch-result card. It switches on the
 // controller's phase; everything that moves per frame is an Animated value (FishingController).
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import type { CatchChoice, CatchReward } from '../../config/economy';
@@ -39,7 +39,7 @@ function Coach({ step }: { step: 0 | 1 | 2 }) {
 }
 
 /** Swipe up from the ring: length sets power, sideways drag sets aim (design §4 screen 02). */
-function CastRing({ controller, bottomInset }: { controller: FishingController; bottomInset: number }) {
+const CastRing = memo(function CastRing({ controller, bottomInset }: { controller: FishingController; bottomInset: number }) {
   const pan = useMemo(
     () =>
       PanResponder.create({
@@ -83,9 +83,9 @@ function CastRing({ controller, bottomInset }: { controller: FishingController; 
       </View>
     </>
   );
-}
+});
 
-function BiteCue({ controller, bottomInset }: { controller: FishingController; bottomInset: number }) {
+const BiteCue = memo(function BiteCue({ controller, bottomInset }: { controller: FishingController; bottomInset: number }) {
   // Tapping anywhere also hooks (design §4 screen 03).
   return (
     <Pressable style={StyleSheet.absoluteFill} onPressIn={() => controller.hook()} testID="bite-anywhere">
@@ -102,7 +102,7 @@ function BiteCue({ controller, bottomInset }: { controller: FishingController; b
       </View>
     </Pressable>
   );
-}
+});
 
 const RING_R = 66;
 const RING_C = 2 * Math.PI * RING_R;
@@ -156,8 +156,8 @@ function ReelHud({ controller, hud, bottomInset }: { controller: FishingControll
       </View>
       <View style={[styles.reelButtonWrap, { bottom: bottomInset + 28 }]} pointerEvents="none" testID="reel-button">
         <ReelRing dash={dash} />
-        <View style={[styles.reelButton, holding && styles.reelButtonDown]}>
-          <Text style={styles.reelText}>{holding ? 'REELING' : 'HOLD'}</Text>
+        <View style={[styles.reelButton, holding && hud.phase === 'fighting' && styles.reelButtonDown]}>
+          <Text style={styles.reelText}>{holding && hud.phase === 'fighting' ? 'REELING' : 'HOLD'}</Text>
           <Text style={styles.reelSub}>to reel</Text>
         </View>
       </View>
@@ -216,39 +216,63 @@ function CatchResult({ fish, rewardFor, onChoice, firstCatch, bottomInset }: { f
   );
 }
 
+/**
+ * A HUD layer that stays mounted and is only shown or hidden. Mounting the SVG bar or the capsule at
+ * the moment of a hook or a cast costs a visible frame on mid-range phones; toggling opacity doesn't.
+ * Hidden layers take no touches and are hidden from screen readers and Maestro.
+ */
+function Layer({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <View
+      style={[StyleSheet.absoluteFill, !on && styles.off]}
+      pointerEvents={on ? 'box-none' : 'none'}
+      accessibilityElementsHidden={!on}
+      importantForAccessibility={on ? 'auto' : 'no-hide-descendants'}
+    >
+      {children}
+    </View>
+  );
+}
+
+/** FishingHud subscribed to the controller itself, so phase changes re-render only the HUD, not the screen. */
+export function FishingHudConnected(props: Omit<FishingHudProps, 'hud'>) {
+  const hud = useSyncExternalStore(props.controller.subscribe, props.controller.snapshot);
+  return <FishingHud {...props} hud={hud} />;
+}
+
 export function FishingHud({ controller, hud, pending, rewardFor, onChoice, toast, firstCatch, tutorialNext, bottomInset }: FishingHudProps) {
-  if (pending) {
-    return (
-      <View style={styles.bottom} pointerEvents="box-none">
-        {toast && (
-          <View style={styles.toast} pointerEvents="none" testID="fishing-message">
-            <Text style={styles.toastText}>{toast}</Text>
-          </View>
-        )}
-        <CatchResult key={pending.seed} fish={pending} rewardFor={rewardFor} onChoice={onChoice} firstCatch={firstCatch} bottomInset={bottomInset} />
-      </View>
-    );
-  }
-  const message = hud.phase === 'missed' ? COPY.missed : hud.phase === 'escaped' ? COPY.escaped : toast;
+  const phase = pending ? null : hud.phase;
+  const message = phase === 'missed' ? COPY.missed : phase === 'escaped' ? COPY.escaped : toast;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      {tutorialNext && hud.phase === 'idle' && !toast && <Coach step={0} />}
-      {hud.tutorial && (hud.phase === 'waiting' || hud.phase === 'bite') && <Coach step={1} />}
-      {hud.tutorial && hud.phase === 'fighting' && <Coach step={2} />}
-      {hud.phase === 'idle' && <CastRing controller={controller} bottomInset={bottomInset} />}
-      {hud.phase === 'waiting' && (
+      {tutorialNext && phase === 'idle' && !toast && <Coach step={0} />}
+      {hud.tutorial && (phase === 'waiting' || phase === 'bite') && <Coach step={1} />}
+      {hud.tutorial && phase === 'fighting' && <Coach step={2} />}
+      <Layer on={phase === 'idle'}>
+        <CastRing controller={controller} bottomInset={bottomInset} />
+      </Layer>
+      <Layer on={phase === 'waiting'}>
         <View style={[styles.waiting, { bottom: bottomInset + 32 }]} pointerEvents="box-none">
           <Text style={styles.hint}>{COPY.waiting}</Text>
           <Pressable style={styles.smallButton} onPress={() => controller.reelIn()} testID="reel-in-button">
             <Text style={styles.smallButtonText}>Reel in</Text>
           </Pressable>
         </View>
-      )}
-      {hud.phase === 'bite' && <BiteCue controller={controller} bottomInset={bottomInset} />}
-      {hud.phase === 'fighting' && <ReelHud controller={controller} hud={hud} bottomInset={bottomInset} />}
-      {message && (hud.phase === 'idle' || hud.phase === 'missed' || hud.phase === 'escaped') && (
+      </Layer>
+      <Layer on={phase === 'bite'}>
+        <BiteCue controller={controller} bottomInset={bottomInset} />
+      </Layer>
+      <Layer on={phase === 'fighting'}>
+        <ReelHud controller={controller} hud={hud} bottomInset={bottomInset} />
+      </Layer>
+      {message && (pending || phase === 'idle' || phase === 'missed' || phase === 'escaped') && (
         <View style={styles.toast} pointerEvents="none" testID="fishing-message">
           <Text style={styles.toastText}>{message}</Text>
+        </View>
+      )}
+      {pending && (
+        <View style={styles.bottom} pointerEvents="box-none">
+          <CatchResult key={pending.seed} fish={pending} rewardFor={rewardFor} onChoice={onChoice} firstCatch={firstCatch} bottomInset={bottomInset} />
         </View>
       )}
     </View>
@@ -325,6 +349,7 @@ const styles = StyleSheet.create({
   choiceLabel: { fontSize: 19, fontWeight: '800' },
   choiceSub: { fontSize: 13, fontWeight: '700' },
   pressed: { opacity: 0.8 },
+  off: { opacity: 0 },
   toast: { position: 'absolute', top: '42%', left: 24, right: 24, backgroundColor: UI.paper, borderRadius: 16, padding: 14, borderWidth: 2, borderColor: UI.line },
   toastText: { fontSize: 17, fontWeight: '700', color: UI.ink, textAlign: 'center' },
 });

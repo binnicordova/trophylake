@@ -96,7 +96,10 @@ function createRigMeshes() {
   }
   bobGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   bobGeo.scale(1, 1.25, 1);
-  const bobber = new THREE.Mesh(bobGeo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  // Same material variant as FishModel (Lambert, vertex colours, flat, double-sided), so the bobber
+  // hanging at the rod tip on the idle dock compiles the fish's shader program at startup instead
+  // of on the first frame of the first fight.
+  const bobber = new THREE.Mesh(bobGeo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
 
   const ripple = new THREE.Mesh(
     new THREE.RingGeometry(0.82, 1, 24),
@@ -150,6 +153,8 @@ interface RigFrame {
   lastAim: number;
   rodAim: number;
   splashAt: number;
+  /** Frames drawn so far, up to the warm-up count. */
+  warm: number;
   fight: { times: number[]; last: number; speciesId: string } | null;
 }
 
@@ -207,6 +212,7 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
   // The aim preview: a dotted arc to a ring on the water while the player drags.
   target.visible = arc.visible = s.phase === 'idle' && aim !== null && !showing;
   if (target.visible && aim) {
+    arc.position.set(0, 0, 0);
     const end = landingPoint(aim);
     target.position.set(end[0], WATER_Y + 0.02, end[2]);
     const arr = (arc.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
@@ -238,6 +244,12 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
     lineEnd = p;
     sag = 0.25 + s.target.distanceM * 0.03;
     focus = p;
+  } else if (s.phase === 'idle' && !showing) {
+    // The lure hangs from the rod tip, ready to cast.
+    bobber.visible = true;
+    bobber.position.set(tip[0], tip[1] - 0.35, tip[2]);
+    lineEnd = [tip[0], tip[1] - 0.3, tip[2]];
+    sag = 0;
   }
 
   // Ripple rings: one on the splash, then a pulse every 600 ms while the fish bites.
@@ -290,6 +302,18 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
     attr.needsUpdate = true;
   }
 
+  // Warm-up: draw every rig material on the first frames (under the opaque water, so nothing shows),
+  // so their shader programs compile at startup rather than on the first cast, splash or aim.
+  if (frame.warm < 2) {
+    frame.warm++;
+    for (const m of [ripple, target]) {
+      m.visible = true;
+      m.position.set(RIG.dockEnd[0] + 6, WATER_Y - 3, RIG.dockEnd[2]);
+    }
+    arc.visible = true;
+    arc.position.set(0, -10, 0); // its points are absolute; this sinks them for the warm-up
+  }
+
   // The camera: the fishing view (following the bobber or fish), or the catch-result view.
   const view = showing && fish ? showView(fish.lengthCm / 100, size.width / Math.max(1, size.height)) : fishingView(frame.lastAim, focus);
   if (!frame.placed) {
@@ -309,7 +333,7 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
 export function FishingRig({ runtime, fish, showing, onFightFrames }: FishingRigProps) {
   const meshes: RigMeshes = useMemo(() => createRigMeshes(), []);
   const fishGroup = useRef<THREE.Group>(null);
-  const frame = useRef<RigFrame>({ eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: RIG.fov, placed: false, lastAim: 0, rodAim: 0, splashAt: -10, fight: null });
+  const frame = useRef<RigFrame>({ eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: RIG.fov, placed: false, lastAim: 0, rodAim: 0, splashAt: -10, warm: 0, fight: null });
   const onFightRef = useRef(onFightFrames);
 
   useEffect(() => {
