@@ -27,7 +27,7 @@ export const storeLink = (surface: string) => `${STORE_URL}&referrer=${encodeURI
 export const CARD_COPY = {
   prompt: "That's a trophy. Show it off?",
   make: 'Make a trophy card',
-  qrCaption: 'Fish today’s lake',
+  qrCaption: "Fish today's lake",
   playFree: 'Play free on Google Play',
   percentile: (p: number) => `Bigger than ${p}% of fish in today's lake`,
 } as const;

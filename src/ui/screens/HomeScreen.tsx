@@ -234,17 +234,25 @@ export function HomeScreen() {
 
   // "Make a trophy card": snapshot the lake as it shows the catch now, then open the card screen.
   // The catch stays pending, so Keep / Release / Sell are still there on the way back.
+  // A second tap while the snapshot runs is ignored: expo-router's push always stacks, so two taps
+  // would open two card screens.
+  const makingCard = useRef(false);
   const onMakeCard = useCallback(async () => {
     const fish = useGameStore.getState().pendingCatch?.fish;
-    if (!fish) return;
-    let snapshotUri: string | null = null;
+    if (!fish || makingCard.current) return;
+    makingCard.current = true;
     try {
-      snapshotUri = (await sceneCapture.snapshot())?.uri ?? null;
-    } catch (e) {
-      getRepos().crash.recordError(e, { during: 'card_snapshot' });
+      let snapshotUri: string | null = null;
+      try {
+        snapshotUri = (await sceneCapture.snapshot())?.uri ?? null;
+      } catch (e) {
+        getRepos().crash.recordError(e, { during: 'card_snapshot' });
+      }
+      useGameStore.getState().setCardDraft({ fish, snapshotUri });
+      router.push('/card');
+    } finally {
+      makingCard.current = false;
     }
-    useGameStore.getState().setCardDraft({ fish, snapshotUri });
-    router.push('/card');
   }, []);
 
   const onFightFrames = useCallback(

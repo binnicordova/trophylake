@@ -20,6 +20,8 @@ export interface TrophyCardFrameProps {
   /** The lake's GL snapshot. Null shows the season's night colour behind the frame. */
   snapshotUri: string | null;
   onImageLoad?: () => void;
+  /** The snapshot couldn't be loaded or decoded. The screen then drops it and shows the night colour. */
+  onImageError?: (message: string) => void;
 }
 
 /**
@@ -27,7 +29,7 @@ export interface TrophyCardFrameProps {
  * panel with the measurements, rarity, QR code, the percentile slot and the footer. `collapsable` is
  * off so react-native-view-shot can find the view on Android.
  */
-export const TrophyCardFrame = forwardRef<ComponentRef<typeof View>, TrophyCardFrameProps>(function TrophyCardFrame({ view, rarity, format, width, snapshotUri, onImageLoad }, ref) {
+export const TrophyCardFrame = forwardRef<ComponentRef<typeof View>, TrophyCardFrameProps>(function TrophyCardFrame({ view, rarity, format, width, snapshotUri, onImageLoad, onImageError }, ref) {
   const k = width / DESIGN_WIDTH;
   const height = format === '4x5' ? (width * 5) / 4 : (width * 16) / 9;
   const safe = format === '9x16' ? height * STORY_SAFE_FRACTION : 12 * k;
@@ -37,7 +39,14 @@ export const TrophyCardFrame = forwardRef<ComponentRef<typeof View>, TrophyCardF
     <View ref={ref} collapsable={false} style={[styles.card, { width, height }]} testID="trophy-card">
       {snapshotUri && (
         // fadeDuration={0}: without it Android captures the image mid-fade and the card comes out washed out (AIN-65).
-        <Image source={{ uri: snapshotUri }} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} onLoad={onImageLoad} />
+        <Image
+          source={{ uri: snapshotUri }}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+          fadeDuration={0}
+          onLoad={onImageLoad}
+          onError={(e) => onImageError?.(e.nativeEvent.error ?? 'image load failed')}
+        />
       )}
 
       <View style={[styles.top, { top: safe, paddingHorizontal: 12 * k }]}>

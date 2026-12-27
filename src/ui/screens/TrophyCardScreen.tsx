@@ -24,6 +24,7 @@ export function TrophyCardScreen() {
   const day = useDayKey();
   const [format, setFormat] = useState<CardFormat>('4x5');
   const [loaded, setLoaded] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const frame = useRef<ComponentRef<typeof View>>(null);
 
@@ -36,8 +37,15 @@ export function TrophyCardScreen() {
   const maxH = screenH - insets.top - insets.bottom - 220;
   const ratio = format === '4x5' ? 5 / 4 : 16 / 9;
   const width = Math.max(160, Math.min(screenW - 32, maxH / ratio));
-  // With no snapshot there's no image to wait for.
-  const ready = !draft?.snapshotUri || loaded === draft.snapshotUri;
+  // With no snapshot there's no image to wait for. A snapshot that fails to load is dropped, so the
+  // card falls back to the night colour and Share still works.
+  const snapshotUri = draft?.snapshotUri && draft.snapshotUri !== failed ? draft.snapshotUri : null;
+  const ready = !snapshotUri || loaded === snapshotUri;
+  const onImageError = (message: string) => {
+    if (!draft?.snapshotUri) return;
+    getRepos().crash.recordError(new Error(message), { during: 'card_snapshot_load' });
+    setFailed(draft.snapshotUri);
+  };
 
   const share = async () => {
     if (!draft || !frame.current || busy || !ready) return;
@@ -47,6 +55,8 @@ export function TrophyCardScreen() {
     analytics.logEvent('share_started', params);
     try {
       const uri = await shareRepo.captureView(frame.current, CARD_PX[format]);
+      // Dev only: QA pulls the captured PNG from logcat's path to check its size, the lake and the QR.
+      if (__DEV__) console.log(`TL_CARD ${format} ${uri}`);
       const result = await shareRepo.shareImage(uri, 'trophy_card');
       if (result.completed) analytics.logEvent('share_completed', params);
     } catch (e) {
@@ -91,7 +101,16 @@ export function TrophyCardScreen() {
       </View>
 
       <View style={styles.preview}>
-        <TrophyCardFrame ref={frame} view={view} rarity={draft.fish.rarity} format={format} width={width} snapshotUri={draft.snapshotUri} onImageLoad={() => setLoaded(draft.snapshotUri)} />
+        <TrophyCardFrame
+          ref={frame}
+          view={view}
+          rarity={draft.fish.rarity}
+          format={format}
+          width={width}
+          snapshotUri={snapshotUri}
+          onImageLoad={() => setLoaded(snapshotUri)}
+          onImageError={onImageError}
+        />
       </View>
 
       <Pressable style={[styles.primary, (!ready || busy) && styles.dim]} onPress={() => void share()} disabled={!ready || busy} accessibilityRole="button" testID="card-share">
