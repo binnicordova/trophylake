@@ -46,7 +46,7 @@ export interface FightFrameStats extends FpsSummary {
   calls: number;
   triangles: number;
   /** Debug: the slowest frames of the fight, with the perf marks next to each. */
-  slow?: { ms: number; marks: string[] }[];
+  slow?: { ms: number; i: number; marks: string[] }[];
 }
 
 export interface FishingRigProps {
@@ -185,7 +185,12 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
   const prevPhase = runtime.state.phase;
   if (perfMarks.on) {
     const programs = gl.info.programs?.length ?? 0;
-    if (programs !== frame.programs) markPerf(`programs:${frame.programs}->${programs}`);
+    if (programs !== frame.programs) {
+      const list = gl.info.programs ?? [];
+      const newest = list[list.length - 1] as { name?: string; cacheKey?: string } | undefined;
+      markPerf(`programs:${frame.programs}->${programs}:${newest?.name ?? '?'}`);
+      if (frame.programs > 0) console.log(`TL_PROGRAM ${newest?.name} ${newest?.cacheKey}`);
+    }
     frame.programs = programs;
   }
   const tickStart = perfMarks.on ? performance.now() : 0;
@@ -216,7 +221,7 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
           .map((ms, i) => ({ ms, i }))
           .sort((a, b) => b.ms - a.ms)
           .slice(0, 6)
-          .map(({ ms, i }) => ({ ms: Math.round(ms), marks: marksNear(done.ends[i] as number, ms) }))
+          .map(({ ms, i }) => ({ ms: Math.round(ms), i, marks: marksNear(done.ends[i] as number, ms) }))
       : undefined;
     onFight?.({
       ...summarizeFrameTimes(done.times),
