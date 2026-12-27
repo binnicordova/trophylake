@@ -1,5 +1,5 @@
 import { generateFish, type Fish } from '../../game/fish';
-import { barBands, fishDisplayName, formatLength, formatWeight, formatWeightKg, NEEDLE_BADGE, RARITY_CHIPS, rarityChipText, REEL_HEADER } from './hudModel';
+import { backTarget, barBands, COPY, fishDisplayName, formatLength, formatWeight, formatWeightKg, NEEDLE_BADGE, RARITY_CHIPS, rarityChipText, REEL_HEADER } from './hudModel';
 
 const withGenes = (fish: Fish, genes: Partial<Fish['genes']>): Fish => ({ ...fish, genes: { ...fish.genes, ...genes } });
 
@@ -60,5 +60,24 @@ describe('tension bar', () => {
     expect(new Set(Object.values(REEL_HEADER)).size).toBe(3);
     expect(new Set(Object.values(RARITY_CHIPS).map((c) => c.glyph)).size).toBe(4);
     expect(Object.values(RARITY_CHIPS).map((c) => c.pips)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe('Android Back on the lake (AIN-128)', () => {
+  it('stays on the result card whatever the loop phase says', () => {
+    for (const phase of ['idle', 'landed', 'fighting'] as const) expect(backTarget(true, phase)).toBe('card');
+  });
+
+  it('is swallowed from the cast to the end-of-cast message', () => {
+    for (const phase of ['casting', 'waiting', 'bite', 'fighting', 'landed', 'escaped', 'missed'] as const) expect(backTarget(false, phase)).toBe('loop');
+  });
+
+  it('leaves the idle dock to Android (the app goes to the background)', () => {
+    expect(backTarget(false, 'idle')).toBeNull();
+  });
+
+  it('tells the player why the card stayed', () => {
+    expect(COPY.backOnCard).toBe('Keep, release or sell it to fish on.');
+    expect(COPY.backOnFirstCard).toBe('Keep & mount your first trophy to fish on.');
   });
 });

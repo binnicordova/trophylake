@@ -1,14 +1,14 @@
 // The 2D fishing HUD over the lake (design §4 screens 02–05): the cast ring and power capsule, the
 // bite cue and HOOK!, the tension bar and reel button, and the catch-result card. It switches on the
 // controller's phase; everything that moves per frame is an Animated value (FishingController).
-import { memo, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { markPerf } from '../../scene/frameStats';
-import { Animated, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, BackHandler, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import type { CatchChoice, CatchReward } from '../../config/economy';
 import type { Fish } from '../../game/fish';
 import type { FishingController, HudSnapshot } from './FishingController';
-import { COPY, fishDisplayName, formatLength, formatWeight, formatWeightKg, RARITY_CHIPS, rarityChipText, REEL_HEADER } from './hudModel';
+import { backTarget, COPY, fishDisplayName, formatLength, formatWeight, formatWeightKg, RARITY_CHIPS, rarityChipText, REEL_HEADER, type BackTarget } from './hudModel';
 import { colors } from '../theme';
 import { TensionBar } from './TensionBar';
 
@@ -244,9 +244,37 @@ function Layer({ on, children }: { on: boolean; children: ReactNode }) {
   );
 }
 
+export interface FishingHudConnectedProps extends Omit<FishingHudProps, 'hud'> {
+  /** The lake screen is focused: only then does the HUD take Android Back (not under /debug or another tab). */
+  backEnabled: boolean;
+  /** Android Back was pressed on the result card (the card stays up). */
+  onBackOnCard: () => void;
+}
+
+/**
+ * Android Back on the lake (AIN-128, `backTarget`): stays on the result card and inside a cast or
+ * fight instead of leaving the app. Subscriptions run last-registered first, so this one, added
+ * when the card or the cast starts, runs before React Navigation's root handler.
+ */
+function useLakeBack(target: BackTarget, enabled: boolean, onBackOnCard: () => void) {
+  const onCard = useRef(onBackOnCard);
+  useLayoutEffect(() => {
+    onCard.current = onBackOnCard;
+  });
+  useEffect(() => {
+    if (!enabled || target === null) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (target === 'card') onCard.current();
+      return true;
+    });
+    return () => sub.remove();
+  }, [enabled, target]);
+}
+
 /** FishingHud subscribed to the controller itself, so phase changes re-render only the HUD, not the screen. */
-export function FishingHudConnected(props: Omit<FishingHudProps, 'hud'>) {
+export function FishingHudConnected({ backEnabled, onBackOnCard, ...props }: FishingHudConnectedProps) {
   const hud = useSyncExternalStore(props.controller.subscribe, props.controller.snapshot);
+  useLakeBack(backTarget(props.pending !== null, hud.phase), backEnabled, onBackOnCard);
   // Render-to-commit measured 3–5 ms on the emulator (dev bundle), so only the commit is marked.
   useLayoutEffect(() => markPerf('commit:hud'));
   return <FishingHud {...props} hud={hud} />;
