@@ -59,6 +59,9 @@ export function markPaused() {
  * `performance.now()` time, so the slowest fight frames can be explained. Off unless enabled.
  */
 export const perfMarks = { on: false, list: [] as { t: number; name: string }[] };
+
+/** Debug-only per-frame costs (ms) summed over the current fight: the loop tick and the HUD updates in it. */
+export const perfCost = { tickMs: 0, hudMs: 0, hudSets: 0 };
 const MAX_MARKS = 256;
 
 export function markPerf(name: string) {

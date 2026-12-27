@@ -6,31 +6,32 @@ import { memo, useMemo, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, Path, Pattern, Rect } from 'react-native-svg';
 import type { TensionZone } from '../../game/reel';
-import { NEEDLE_BADGE, SNAP_FRACTION, UI } from './hudModel';
+import { NEEDLE_BADGE, SNAP_FRACTION } from './hudModel';
+import { colors } from '../theme';
 
 export const BAR_H = 34;
 
 const Fill = memo(function Fill({ id, width, kind }: { id: string; width: number; kind: 'dots' | 'stripes' | 'zigzag' }) {
-  const bg = kind === 'dots' ? UI.slack : kind === 'stripes' ? UI.easy : UI.snap;
+  const bg = kind === 'dots' ? colors.slack : kind === 'stripes' ? colors.easy : colors.snap;
   return (
     <Svg width={width} height={BAR_H}>
       <Defs>
         {kind === 'dots' && (
           <Pattern id={id} width={8} height={8} patternUnits="userSpaceOnUse">
             <Rect width={8} height={8} fill={bg} />
-            <Circle cx={4} cy={4} r={1.7} fill={UI.night} fillOpacity={0.55} />
+            <Circle cx={4} cy={4} r={1.7} fill={colors.night} fillOpacity={0.55} />
           </Pattern>
         )}
         {kind === 'stripes' && (
           <Pattern id={id} width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <Rect width={8} height={8} fill={bg} />
-            <Rect width={3} height={8} fill={UI.night} fillOpacity={0.35} />
+            <Rect width={3} height={8} fill={colors.night} fillOpacity={0.35} />
           </Pattern>
         )}
         {kind === 'zigzag' && (
           <Pattern id={id} width={10} height={8} patternUnits="userSpaceOnUse">
             <Rect width={10} height={8} fill={bg} />
-            <Path d="M0 6 L2.5 2 L5 6 L7.5 2 L10 6" stroke={UI.paper} strokeWidth={1.6} fill="none" />
+            <Path d="M0 6 L2.5 2 L5 6 L7.5 2 L10 6" stroke={colors.paper} strokeWidth={1.6} fill="none" />
           </Pattern>
         )}
       </Defs>
@@ -77,7 +78,7 @@ const BarBody = memo(function BarBody({ width, tension, zoneLo, zoneHi }: Omit<T
       <View style={[styles.bar, { width }]}>
         <Fill id="tl-slack" width={inner} kind="dots" />
         <Band from={zoneLo} to={zoneHi} width={inner}>
-          <View style={{ width: inner, height: BAR_H, backgroundColor: UI.sweet }} />
+          <View style={{ width: inner, height: BAR_H, backgroundColor: colors.sweet }} />
         </Band>
         <Band from={zoneHi} to={moving.snapFrom} width={inner}>
           <Fill id="tl-easy" width={inner} kind="stripes" />
@@ -125,9 +126,9 @@ export const TensionBar = memo(function TensionBar({ width, tension, zoneLo, zon
 });
 
 const styles = StyleSheet.create({
-  bar: { height: BAR_H + 6, borderRadius: 17, borderWidth: 3, borderColor: UI.night, overflow: 'hidden', backgroundColor: UI.slack },
+  bar: { height: BAR_H + 6, borderRadius: 17, borderWidth: 3, borderColor: colors.night, overflow: 'hidden', backgroundColor: colors.slack },
   band: { position: 'absolute', top: 0, height: BAR_H, overflow: 'hidden' },
-  bracket: { position: 'absolute', top: -2, left: 3, width: 8, height: BAR_H + 10, borderColor: UI.ink, borderTopWidth: 4, borderBottomWidth: 4 },
+  bracket: { position: 'absolute', top: -2, left: 3, width: 8, height: BAR_H + 10, borderColor: colors.ink, borderTopWidth: 4, borderBottomWidth: 4 },
   bracketL: { borderLeftWidth: 4 },
   bracketR: { borderRightWidth: 4 },
   needleWrap: { position: 'absolute', top: -22, left: 3, width: 16, alignItems: 'center' },
@@ -137,15 +138,15 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: UI.paper,
+    backgroundColor: colors.paper,
     borderWidth: 2,
-    borderColor: UI.ink,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
   },
-  badgeText: { fontSize: 12, fontWeight: '900', color: UI.ink, lineHeight: 14 },
-  needle: { width: 12, height: BAR_H + 8, borderRadius: 5, backgroundColor: UI.paper, borderWidth: 2.5, borderColor: UI.ink },
+  badgeText: { fontSize: 12, fontWeight: '900', color: colors.ink, lineHeight: 14 },
+  needle: { width: 12, height: BAR_H + 8, borderRadius: 5, backgroundColor: colors.paper, borderWidth: 2.5, borderColor: colors.ink },
   legend: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, paddingHorizontal: 4 },
-  legendText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.4, color: UI.paper, textShadowColor: UI.night, textShadowRadius: 3 },
+  legendText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.4, color: colors.paper, textShadowColor: colors.night, textShadowRadius: 3 },
 });

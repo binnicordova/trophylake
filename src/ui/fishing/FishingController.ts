@@ -22,10 +22,14 @@ import {
   type FishingState,
   type Swipe,
 } from '../../game/fishing';
-import type { FishPhase, TensionZone } from '../../game/reel';
+import type { FishPhase, ReelState, TensionZone } from '../../game/reel';
 import type { FishingRuntime } from '../../scene';
-import { markPerf } from '../../scene/frameStats';
+import { markPerf, perfCost, perfMarks } from '../../scene/frameStats';
 import { haptic, playCueHaptic } from './haptics';
+
+type HudValue = 'tension' | 'zoneLo' | 'zoneHi' | 'progress';
+/** The smallest HUD move worth a `setValue` (a fraction of the bar or ring). */
+export const HUD_EPSILON = 0.001;
 
 export interface HudSnapshot {
   phase: FishingState['phase'];
@@ -44,7 +48,8 @@ export interface FishingControllerDeps {
   context(): FishingContext;
   /** False while a landed catch still waits on the result card. */
   canCast(): boolean;
-  onLanded(fish: Fish): void;
+  /** False if the store refused the catch: the loop then moves on instead of waiting on a card. */
+  onLanded(fish: Fish): boolean | void;
   /** Debug bridge `auto_reel`: a bot reels instead of the player (QA and fps runs). */
   autoReel?(): boolean;
   /** Every cue, after its haptic (analytics and sfx hook in here later). */
@@ -68,6 +73,8 @@ export class FishingController implements FishingRuntime {
   readonly zoneHi = new Animated.Value(0.69);
   readonly progress = new Animated.Value(0);
   readonly power = new Animated.Value(0);
+  /** The values last pushed to the HUD, so unchanged or sub-pixel moves skip `setValue`. */
+  private hudLast: Record<HudValue, number> = { tension: NaN, zoneLo: NaN, zoneHi: NaN, progress: NaN };
 
   private ctx: FishingContext;
   private snap: HudSnapshot;
@@ -122,13 +129,16 @@ export class FishingController implements FishingRuntime {
 
   private apply(step: { state: FishingState; cues: FishingCue[] }) {
     this.state = step.state;
+    let refused = false;
     for (const cue of step.cues) {
       markPerf(`cue:${cue}`);
       playCueHaptic(cue);
-      if (cue === 'landed' && step.state.phase === 'landed') this.deps.onLanded(step.state.fish);
+      if (cue === 'landed' && step.state.phase === 'landed' && this.deps.onLanded(step.state.fish) === false) refused = true;
       this.deps.onCue?.(cue, step.state);
     }
     this.publish();
+    // Unreachable while canCast checks pendingCatch, but never sit on a 'landed' with no result card.
+    if (refused) this.next();
   }
 
   // --- player input ---
@@ -151,6 +161,8 @@ export class FishingController implements FishingRuntime {
   hook() {
     this.holding = false; // a finger left down from an earlier fight doesn't count
     this.apply(hook(this.state, this.ctx));
+    // Start the HUD from this fight's values, not the last fight's (a landed fish left the ring full).
+    if (this.state.phase === 'fighting') this.pushHud(this.state.reel);
   }
 
   reelIn() {
@@ -191,14 +203,31 @@ export class FishingController implements FishingRuntime {
     const now = this.state;
     if (now.phase === 'fighting') {
       const r = now.reel;
-      this.tension.setValue(r.tension);
-      this.zoneLo.setValue(r.zoneLo);
-      this.zoneHi.setValue(r.zoneHi);
-      this.progress.setValue(r.progress);
+      this.pushHud(r);
       this.strainHaptics(r.zone, r.outSec / Math.max(0.01, now.setup.graceSec), dtSec);
     } else if (now.phase === 'landed') {
-      this.progress.setValue(1);
+      this.setHud('progress', 1);
     }
+  }
+
+  private pushHud(r: Pick<ReelState, HudValue>) {
+    const t0 = perfMarks.on ? performance.now() : 0;
+    this.setHud('tension', r.tension);
+    this.setHud('zoneLo', r.zoneLo);
+    this.setHud('zoneHi', r.zoneHi);
+    this.setHud('progress', r.progress);
+    if (perfMarks.on) perfCost.hudMs += performance.now() - t0;
+  }
+
+  /**
+   * `Animated.Value.setValue` re-applies every bound view's props (JS-driven, so on the JS thread)
+   * even when the value hasn't changed. Moves under `HUD_EPSILON` (about 0.3 px on the bar) are skipped.
+   */
+  private setHud(key: HudValue, v: number) {
+    if (Math.abs(v - this.hudLast[key]) < HUD_EPSILON) return;
+    this.hudLast[key] = v;
+    this[key].setValue(v);
+    if (perfMarks.on) perfCost.hudSets++;
   }
 
   private strainHaptics(zone: TensionZone, risk: number, dtSec: number) {

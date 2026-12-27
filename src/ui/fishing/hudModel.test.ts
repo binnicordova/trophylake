@@ -1,5 +1,5 @@
 import { generateFish, type Fish } from '../../game/fish';
-import { barBands, fishDisplayName, formatLength, formatWeight, NEEDLE_BADGE, RARITY_CHIPS, rarityChipText, REEL_HEADER } from './hudModel';
+import { barBands, fishDisplayName, formatLength, formatWeight, formatWeightKg, NEEDLE_BADGE, RARITY_CHIPS, rarityChipText, REEL_HEADER } from './hudModel';
 
 const withGenes = (fish: Fish, genes: Partial<Fish['genes']>): Fish => ({ ...fish, genes: { ...fish.genes, ...genes } });
 
@@ -27,6 +27,9 @@ describe('units', () => {
   it('writes weights as lb and oz', () => {
     expect(formatWeight(6.06)).toBe('6 lb 1 oz');
     expect(formatWeight(2.99)).toBe('3 lb');
+    expect(formatWeightKg(6)).toBe('2.72 kg');
+    expect(formatWeightKg(0.1)).toBe('0.05 kg');
+    expect(formatWeightKg(Number.NaN)).toBe('0.00 kg');
     expect(formatWeight(4)).toBe('4 lb');
     expect(formatWeight(0.3)).toBe('5 oz');
     expect(formatWeight(0.01)).toBe('1 oz');

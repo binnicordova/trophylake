@@ -8,7 +8,8 @@ import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import type { CatchChoice, CatchReward } from '../../config/economy';
 import type { Fish } from '../../game/fish';
 import type { FishingController, HudSnapshot } from './FishingController';
-import { COPY, fishDisplayName, formatLength, formatWeight, RARITY_CHIPS, rarityChipText, REEL_HEADER, UI } from './hudModel';
+import { COPY, fishDisplayName, formatLength, formatWeight, formatWeightKg, RARITY_CHIPS, rarityChipText, REEL_HEADER } from './hudModel';
+import { colors } from '../theme';
 import { TensionBar } from './TensionBar';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -62,8 +63,8 @@ const CastRing = memo(function CastRing({ controller, bottomInset }: { controlle
           <Svg width={28} height={214} style={{ position: 'absolute', bottom: 0 }}>
             <Defs>
               <Pattern id="tl-power" width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                <Rect width={8} height={8} fill={UI.ember} />
-                <Rect width={3} height={8} fill={UI.paper} fillOpacity={0.45} />
+                <Rect width={8} height={8} fill={colors.ember} />
+                <Rect width={3} height={8} fill={colors.paper} fillOpacity={0.45} />
               </Pattern>
             </Defs>
             <Rect width={28} height={214} fill="url(#tl-power)" />
@@ -112,12 +113,12 @@ const RING_C = 2 * Math.PI * RING_R;
 const ReelRing = memo(function ReelRing({ dash }: { dash: Animated.AnimatedInterpolation<number> }) {
   return (
     <Svg width={148} height={148} style={StyleSheet.absoluteFill}>
-      <Circle cx={74} cy={74} r={RING_R} stroke={UI.paper} strokeOpacity={0.45} strokeWidth={8} fill="none" />
+      <Circle cx={74} cy={74} r={RING_R} stroke={colors.paper} strokeOpacity={0.45} strokeWidth={8} fill="none" />
       <AnimatedCircle
         cx={74}
         cy={74}
         r={RING_R}
-        stroke={UI.coin}
+        stroke={colors.coin}
         strokeWidth={8}
         fill="none"
         strokeDasharray={`${RING_C} ${RING_C}`}
@@ -212,14 +213,14 @@ function CatchResult({ fish, rewardFor, onChoice, firstCatch, bottomInset }: { f
           <Text style={styles.tileBig} testID="catch-weight">
             {formatWeight(fish.weightLb)}
           </Text>
-          <Text style={styles.tileSmall}>{`${(Math.round(fish.weightLb * 0.4536 * 100) / 100).toFixed(2)} kg`}</Text>
+          <Text style={styles.tileSmall}>{formatWeightKg(fish.weightLb)}</Text>
         </View>
       </View>
       <View style={styles.choices}>
         {/* The first catch is kept and mounted as the first trophy (spec §4), so only Keep is live. */}
-        <ChoiceButton label={firstCatch ? COPY.keepAndMount : 'Keep'} color={UI.ember} ink={UI.ink} flex={1.25} onPress={() => choose('keep')} testID="result-keep" />
-        <ChoiceButton label="Release" sub={`+${release.xp} XP`} color={UI.lake} ink={UI.paper} flex={1} onPress={() => choose('release')} testID="result-release" disabled={firstCatch} />
-        <ChoiceButton label="Sell" sub={`+${sell.coins} coins`} color={UI.coin} ink={UI.ink} flex={1} onPress={() => choose('sell')} testID="result-sell" disabled={firstCatch} />
+        <ChoiceButton label={firstCatch ? COPY.keepAndMount : 'Keep'} color={colors.ember} ink={colors.ink} flex={1.25} onPress={() => choose('keep')} testID="result-keep" />
+        <ChoiceButton label="Release" sub={`+${release.xp} XP`} color={colors.lake} ink={colors.paper} flex={1} onPress={() => choose('release')} testID="result-release" disabled={firstCatch} />
+        <ChoiceButton label="Sell" sub={`+${sell.coins} coins`} color={colors.coin} ink={colors.ink} flex={1} onPress={() => choose('sell')} testID="result-sell" disabled={firstCatch} />
       </View>
     </View>
   );
@@ -294,29 +295,29 @@ const shadow = { textShadowColor: 'rgba(20,48,58,0.8)', textShadowRadius: 4 } as
 
 const styles = StyleSheet.create({
   bottom: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', paddingHorizontal: 12 },
-  coach: { position: 'absolute', top: '24%', left: 16, right: 16, backgroundColor: UI.paper, borderRadius: 18, padding: 16, borderWidth: 2, borderColor: UI.line },
-  coachTitle: { fontSize: 20, fontWeight: '800', color: UI.ink },
-  coachBody: { fontSize: 16, lineHeight: 22, color: UI.inkMuted, marginTop: 4 },
+  coach: { position: 'absolute', top: '24%', left: 16, right: 16, backgroundColor: colors.paper, borderRadius: 18, padding: 16, borderWidth: 2, borderColor: colors.line },
+  coachTitle: { fontSize: 20, fontWeight: '800', color: colors.ink },
+  coachBody: { fontSize: 16, lineHeight: 22, color: colors.inkMuted, marginTop: 4 },
   ringZone: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingTop: 40 },
   ring: {
     width: 116,
     height: 116,
     borderRadius: 58,
     borderWidth: 5,
-    borderColor: UI.paper,
+    borderColor: colors.paper,
     backgroundColor: 'rgba(20,48,58,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ringArrow: { fontSize: 34, fontWeight: '900', color: UI.paper, lineHeight: 38 },
-  ringLabel: { fontSize: 14, fontWeight: '800', letterSpacing: 1, color: UI.paper },
-  hint: { marginTop: 10, fontSize: 16, fontWeight: '700', color: UI.paper, ...shadow },
-  capsule: { position: 'absolute', right: 16, width: 34, height: 220, borderRadius: 17, borderWidth: 3, borderColor: UI.night, backgroundColor: 'rgba(255,247,234,0.55)', overflow: 'hidden', justifyContent: 'flex-end' },
+  ringArrow: { fontSize: 34, fontWeight: '900', color: colors.paper, lineHeight: 38 },
+  ringLabel: { fontSize: 14, fontWeight: '800', letterSpacing: 1, color: colors.paper },
+  hint: { marginTop: 10, fontSize: 16, fontWeight: '700', color: colors.paper, ...shadow },
+  capsule: { position: 'absolute', right: 16, width: 34, height: 220, borderRadius: 17, borderWidth: 3, borderColor: colors.night, backgroundColor: 'rgba(255,247,234,0.55)', overflow: 'hidden', justifyContent: 'flex-end' },
   capsuleFill: { width: 28, overflow: 'hidden' },
-  tick: { position: 'absolute', right: 34, width: 40, textAlign: 'right', fontSize: 11, fontWeight: '800', color: UI.paper, ...shadow },
+  tick: { position: 'absolute', right: 34, width: 40, textAlign: 'right', fontSize: 11, fontWeight: '800', color: colors.paper, ...shadow },
   waiting: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  smallButton: { marginTop: 12, minHeight: 48, paddingHorizontal: 22, borderRadius: 24, backgroundColor: UI.paper, alignItems: 'center', justifyContent: 'center' },
-  smallButtonText: { fontSize: 16, fontWeight: '800', color: UI.ink },
+  smallButton: { marginTop: 12, minHeight: 48, paddingHorizontal: 22, borderRadius: 24, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center' },
+  smallButtonText: { fontSize: 16, fontWeight: '800', color: colors.ink },
   balloon: {
     position: 'absolute',
     top: '40%',
@@ -324,37 +325,37 @@ const styles = StyleSheet.create({
     width: 62,
     height: 62,
     borderRadius: 31,
-    backgroundColor: UI.paper,
+    backgroundColor: colors.paper,
     borderWidth: 3,
-    borderColor: UI.ink,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  balloonText: { fontSize: 40, fontWeight: '900', color: UI.ink, lineHeight: 46 },
-  biteText: { position: 'absolute', top: '49%', alignSelf: 'center', fontSize: 22, fontWeight: '800', color: UI.paper, ...shadow },
+  balloonText: { fontSize: 40, fontWeight: '900', color: colors.ink, lineHeight: 46 },
+  biteText: { position: 'absolute', top: '49%', alignSelf: 'center', fontSize: 22, fontWeight: '800', color: colors.paper, ...shadow },
   hookWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  hookButton: { width: 140, height: 140, borderRadius: 70, backgroundColor: UI.ember, borderWidth: 4, borderColor: UI.ink, alignItems: 'center', justifyContent: 'center' },
-  hookText: { fontSize: 28, fontWeight: '900', color: UI.ink },
+  hookButton: { width: 140, height: 140, borderRadius: 70, backgroundColor: colors.ember, borderWidth: 4, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  hookText: { fontSize: 28, fontWeight: '900', color: colors.ink },
   reelTop: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  reelHeader: { fontSize: 18, fontWeight: '800', color: UI.paper, marginBottom: 30, ...shadow },
-  runChip: { fontSize: 14, fontWeight: '800', color: UI.ink, backgroundColor: UI.sweet, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3, marginBottom: 6, overflow: 'hidden' },
+  reelHeader: { fontSize: 18, fontWeight: '800', color: colors.paper, marginBottom: 30, ...shadow },
+  runChip: { fontSize: 14, fontWeight: '800', color: colors.ink, backgroundColor: colors.sweet, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3, marginBottom: 6, overflow: 'hidden' },
   hidden: { opacity: 0 },
   reelButtonWrap: { position: 'absolute', alignSelf: 'center', width: 148, height: 148, alignItems: 'center', justifyContent: 'center' },
-  reelButton: { width: 124, height: 124, borderRadius: 62, backgroundColor: UI.lake, borderWidth: 4, borderColor: UI.paper, alignItems: 'center', justifyContent: 'center' },
-  reelButtonDown: { backgroundColor: UI.night },
-  reelText: { fontSize: 22, fontWeight: '900', color: UI.paper },
-  reelSub: { fontSize: 13, fontWeight: '700', color: UI.paper },
-  card: { backgroundColor: UI.paper, borderRadius: 22, padding: 16, borderWidth: 2, borderColor: UI.line },
-  cardKicker: { fontSize: 14, fontWeight: '700', color: UI.lake, marginBottom: 4 },
-  cardName: { fontSize: 24, fontWeight: '800', color: UI.ink },
-  chip: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 6, marginTop: 8, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: 2, backgroundColor: UI.paperSunk },
+  reelButton: { width: 124, height: 124, borderRadius: 62, backgroundColor: colors.lake, borderWidth: 4, borderColor: colors.paper, alignItems: 'center', justifyContent: 'center' },
+  reelButtonDown: { backgroundColor: colors.night },
+  reelText: { fontSize: 22, fontWeight: '900', color: colors.paper },
+  reelSub: { fontSize: 13, fontWeight: '700', color: colors.paper },
+  card: { backgroundColor: colors.paper, borderRadius: 22, padding: 16, borderWidth: 2, borderColor: colors.line },
+  cardKicker: { fontSize: 14, fontWeight: '700', color: colors.lake, marginBottom: 4 },
+  cardName: { fontSize: 24, fontWeight: '800', color: colors.ink },
+  chip: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 6, marginTop: 8, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: 2, backgroundColor: colors.paperSunk },
   chipGlyph: { fontSize: 14, fontWeight: '900' },
-  chipText: { fontSize: 14, fontWeight: '800', color: UI.ink },
+  chipText: { fontSize: 14, fontWeight: '800', color: colors.ink },
   tiles: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  tile: { flex: 1, backgroundColor: UI.paperSunk, borderRadius: 14, padding: 10 },
-  tileLabel: { fontSize: 12, fontWeight: '800', letterSpacing: 0.4, color: UI.inkMuted },
-  tileBig: { fontSize: 26, fontWeight: '800', color: UI.ink, marginTop: 2 },
-  tileSmall: { fontSize: 14, color: UI.inkMuted },
+  tile: { flex: 1, backgroundColor: colors.paperSunk, borderRadius: 14, padding: 10 },
+  tileLabel: { fontSize: 12, fontWeight: '800', letterSpacing: 0.4, color: colors.inkMuted },
+  tileBig: { fontSize: 26, fontWeight: '800', color: colors.ink, marginTop: 2 },
+  tileSmall: { fontSize: 14, color: colors.inkMuted },
   choices: { flexDirection: 'row', gap: 8, marginTop: 14 },
   choice: { height: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   choiceLabel: { fontSize: 19, fontWeight: '800' },
@@ -362,6 +363,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.8 },
   disabled: { opacity: 0.35 },
   off: { opacity: 0 },
-  toast: { position: 'absolute', top: '42%', left: 24, right: 24, backgroundColor: UI.paper, borderRadius: 16, padding: 14, borderWidth: 2, borderColor: UI.line },
-  toastText: { fontSize: 17, fontWeight: '700', color: UI.ink, textAlign: 'center' },
+  toast: { position: 'absolute', top: '42%', left: 24, right: 24, backgroundColor: colors.paper, borderRadius: 16, padding: 14, borderWidth: 2, borderColor: colors.line },
+  toastText: { fontSize: 17, fontWeight: '700', color: colors.ink, textAlign: 'center' },
 });
