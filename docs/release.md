@@ -40,24 +40,41 @@ Once a native change merges to `main`, `main` has a new fingerprint, and updates
 
 ## New store build (native changes)
 
-Cloud builds on the free tier (no local Gradle; disk is tight):
+**Plan A: EAS cloud builds on the free tier.** These need an Expo sign-in (`eas whoami` → `llaapp`):
 
 ```sh
 HOME=/Users/binnicordova NODE_USE_ENV_PROXY=1 eas build -p android --profile preview --non-interactive      # sideload APK for QA
 HOME=/Users/binnicordova NODE_USE_ENV_PROXY=1 eas build -p android --profile production --non-interactive   # AAB for Google Play
 ```
 
-The **first** upload of a new Android app must be manual in Play Console. After the founder adds a Google Play service-account key to EAS credentials:
+**Plan B: local Gradle, no Expo sign-in.** Proven on 2026-12-27 (AIN-120). A cold build takes about 12 minutes and a warm one 3 to 7. It needs about 8 GB of disk with a fresh Gradle cache.
 
 ```sh
-HOME=/Users/binnicordova NODE_USE_ENV_PROXY=1 eas submit -p android --profile production --latest --non-interactive
+export NODE_USE_ENV_PROXY=1 ANDROID_HOME=/opt/homebrew/share/android-commandlinetools ANDROID_SDK_ROOT=/opt/homebrew/share/android-commandlinetools
+export JAVA_HOME=$(/usr/libexec/java_home -v 17) GRADLE_USER_HOME=<workspace>/gradle-home
+export GRADLE_OPTS="-Dhttps.proxyHost=192.168.49.1 -Dhttps.proxyPort=8000 -Dhttp.proxyHost=192.168.49.1 -Dhttp.proxyPort=8000 -Dhttp.nonProxyHosts=localhost|127.0.0.1 -Dorg.gradle.jvmargs=-Xmx4g"
+npm ci && npx expo prebuild --platform android --clean --no-install   # prebuild rewrites the android/ios scripts in package.json: don't commit that
+cd android
+./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a   # quick release APK to smoke-test on the emulator
+./gradlew :app:bundleRelease                                          # the AAB, all 4 ABIs: app/build/outputs/bundle/release/app-release.aab
 ```
 
-The `submit.production` profile uploads to the **production** track as a **draft**; a human publishes it in Play Console.
+- **Signing:** the prebuild template signs `release` with the **debug key**. For Google Play, sign with the upload key from the release-prep notes (AIN-70 §6c, steps 5 and 6): the keystore lives outside the repo, and the passwords come from environment variables. Play App Signing holds the app signing key, so on the first upload keep "Use Google-generated key".
+- **OTA channel:** a local build has no channel header. Before building, set the manifest meta-data `expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY` to `{"expo-channel-name":"production"}`. Without it the binary never receives EAS Updates.
+- **versionCode:** a local build takes `android.versionCode` from `app.json`, while EAS uses its remote counter. After a local upload, run `eas build:version:set` past it.
+- **Check before uploading:**
+  - `bundletool dump manifest --bundle app-release.aab`: package, versionCode, no `AD_ID`, the update URL and channel.
+  - `jarsigner -verify -verbose:summary -certs app-release.aab`: the upload cert, not `CN=Android Debug`.
+  - `gpc preflight app-release.aab`. Its "16KB alignment" critical lists only 32-bit libraries (armeabi-v7a, x86). Google's 16 KB rule covers 64-bit only, and the arm64-v8a and x86_64 libraries are aligned.
+
+**Uploading to Google Play:**
+- The **first** upload of a new Android app is manual, in Play Console: Production → Create new release.
+- After that, upload with [`gpc`](../metadata/README.md), not `eas submit`. Run `gpc publish app-release.aab --track production --validate-only` first, then without `--validate-only`. Or upload a draft with `gpc releases upload app-release.aab --track production --status draft`.
+- A human sends the release for review.
 
 ## Store metadata
 
-The privacy policy is `docs/privacy/index.html`, served by GitHub Pages at https://binnicordova.github.io/trophylake/privacy/. Share links go through https://binnicordova.github.io/trophylake/go/share/ (redirect to the Play listing with `referrer=utm_source%3Dshare`).
+The Play listing text and the Data safety answers live in [`metadata/`](../metadata/README.md) and sync with `gpc`. The privacy policy is `docs/privacy/index.html`, served by GitHub Pages at https://binnicordova.github.io/trophylake/privacy/. Share links go through https://binnicordova.github.io/trophylake/go/share/ (redirect to the Play listing with `referrer=utm_source%3Dshare`).
 
 ### Release checklist: what the privacy policy depends on
 
