@@ -14,18 +14,20 @@ import {
   type GearSlot,
   type Rarity,
 } from '../config/economy';
+import type { DailyAttempt } from '../data/DailyStatsRepo';
 import type { PlayerRepo } from '../data/PlayerRepo';
 import type { DateKey } from '../data/types';
 import { isFish, type Fish } from '../game/fish';
-import { returnBucket, TUTORIAL_STEPS, type ReturnBucket } from '../game/session';
+import { isFirstSessionComplete, returnBucket, TUTORIAL_STEPS, type ReturnBucket } from '../game/session';
 
 export const SAVE_KEY = 'trophylake.save';
 /**
  * v2 adds the collection and the line gear slot; v3 adds `pendingCatch` (null for older saves); v4
- * adds `firstSession` (tutorial progress and first-open day). `merge` fills the newer fields in, so
- * older saves keep loading.
+ * adds `firstSession` (tutorial progress and first-open day); v5 adds `todaysLake` and the rest of
+ * the first-session progress (fishing sessions, the first Today's Lake attempt, completion).
+ * `merge` fills the newer fields in, so older saves keep loading.
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export interface CatchRecord {
   speciesId: string;
@@ -63,6 +65,35 @@ export interface FirstSessionSave {
   tutorialStep: number;
   /** When the first trophy was kept and mounted (`first_reward_claimed`). */
   firstRewardAt: number | null;
+  /** App sessions with at least one cast. `first_session_complete` needs 2. */
+  fishingSessions: number;
+  /** When the first Today's Lake attempt ended. */
+  firstDailyAttemptAt: number | null;
+  /** When `first_session_complete` fired (spec §4). The starter offer and source survey key off it. */
+  completedAt: number | null;
+}
+
+/** Today's Lake progress for one UTC day (spec §3). Another day starts it fresh: the UTC-midnight reset. */
+export interface TodaysLakeSave {
+  /** The day these attempts belong to, `YYYYMMDD`. */
+  dateKey: DateKey | null;
+  /** Finished attempts, in order. */
+  attempts: DailyAttempt[];
+  /**
+   * A cast is out on attempt number `attempts.length` (0-based) and hasn't ended. Saved, so killing
+   * the app mid-cast still spends the attempt: the next launch settles it as a miss.
+   */
+  open: boolean;
+}
+
+/** A Today's Lake attempt that just ended. */
+export interface FinishedAttempt {
+  dateKey: DateKey;
+  /** 0-based. */
+  index: number;
+  attempt: DailyAttempt;
+  /** Every attempt of that day so far, this one included. */
+  attempts: readonly DailyAttempt[];
 }
 
 /** What opening the app on a day means for analytics. */
@@ -85,6 +116,7 @@ export interface SaveData {
   collection: KeptFish[];
   pendingCatch: PendingCatch | null;
   firstSession: FirstSessionSave;
+  todaysLake: TodaysLakeSave;
 }
 
 export interface GameState extends SaveData {
@@ -125,6 +157,19 @@ export interface GameState extends SaveData {
   advanceTutorial(step: number): boolean;
   /** Records the first reward once. False if it was already claimed. */
   claimFirstReward(at: number): boolean;
+  /** An app session's first cast. Returns the new count. */
+  countFishingSession(): number;
+  /** Marks the first session complete once all of spec §4 is done. True only the one time it completes. */
+  completeFirstSession(at: number): boolean;
+  /**
+   * A Today's Lake cast on UTC day `day`: spends the next attempt and returns its 0-based index. Null
+   * (and nothing changes) when the day's attempts are used up or another attempt is still open.
+   */
+  startDailyAttempt(day: DateKey): number | null;
+  /** Ends the open attempt with `attempt`. Null when no attempt is open. */
+  finishDailyAttempt(attempt: DailyAttempt, at: number): FinishedAttempt | null;
+  /** An attempt left open by a killed app ends as a miss. Null when none was open. */
+  settleOpenAttempt(at: number): FinishedAttempt | null;
   setScreen(screen: ScreenName): void;
   setDateSeedOverride(dateKey: DateKey | null): void;
   resetSave(): void;
@@ -138,11 +183,27 @@ export const initialSave = (): SaveData => ({
   catchesTotal: 0,
   collection: [],
   pendingCatch: null,
-  firstSession: { firstOpenDay: null, lastOpenDay: null, tutorialStep: -1, firstRewardAt: null },
+  firstSession: {
+    firstOpenDay: null,
+    lastOpenDay: null,
+    tutorialStep: -1,
+    firstRewardAt: null,
+    fishingSessions: 0,
+    firstDailyAttemptAt: null,
+    completedAt: null,
+  },
+  todaysLake: { dateKey: null, attempts: [], open: false },
 });
+
+/** Today's Lake attempts on `day`: none when the saved block is for another day (the UTC-midnight reset). */
+export function attemptsOn(s: Pick<SaveData, 'todaysLake'>, day: DateKey): { attempts: readonly DailyAttempt[]; open: boolean } {
+  const t = s.todaysLake;
+  return t.dateKey === day ? { attempts: t.attempts, open: t.open } : { attempts: [], open: false };
+}
 
 const DAY_KEY = /^\d{8}$/;
 const dayOrNull = (v: unknown): DateKey | null => (typeof v === 'string' && DAY_KEY.test(v) ? v : null);
+const timeOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /**
  * The saved first-session block, checked. A save from before v4 has none: a player who has already
@@ -150,13 +211,18 @@ const dayOrNull = (v: unknown): DateKey | null => (typeof v === 'string' && DAY_
  */
 function savedFirstSession(value: unknown, catchesTotal: number): FirstSessionSave {
   const done = TUTORIAL_STEPS.length;
-  if (!isObject(value)) return { ...initialSave().firstSession, tutorialStep: catchesTotal > 0 ? done : -1 };
+  // A save from before v5 has no session count: a player who has caught a fish has fished once.
+  const sessionsBefore = catchesTotal > 0 ? 1 : 0;
+  if (!isObject(value)) return { ...initialSave().firstSession, tutorialStep: catchesTotal > 0 ? done : -1, fishingSessions: sessionsBefore };
   const step = typeof value.tutorialStep === 'number' && Number.isFinite(value.tutorialStep) ? Math.floor(value.tutorialStep) : -1;
   return {
     firstOpenDay: dayOrNull(value.firstOpenDay),
     lastOpenDay: dayOrNull(value.lastOpenDay),
     tutorialStep: Math.min(done, Math.max(-1, step)),
-    firstRewardAt: typeof value.firstRewardAt === 'number' && Number.isFinite(value.firstRewardAt) ? value.firstRewardAt : null,
+    firstRewardAt: timeOrNull(value.firstRewardAt),
+    fishingSessions: savedCount(value.fishingSessions, sessionsBefore),
+    firstDailyAttemptAt: timeOrNull(value.firstDailyAttemptAt),
+    completedAt: timeOrNull(value.completedAt),
   };
 }
 
@@ -177,6 +243,21 @@ export interface GameStoreOptions {
   onLoadError?: (error: unknown) => void;
   /** Economy with remote overrides applied. Defaults to the bundled numbers. */
   economy?: Economy;
+}
+
+const ATTEMPT_RESULTS: readonly string[] = ['miss', 'catch', 'trophy'];
+const isDailyAttempt = (v: unknown): v is DailyAttempt =>
+  isObject(v) && typeof v.result === 'string' && ATTEMPT_RESULTS.includes(v.result) && typeof v.weightTenthsLb === 'number' && Number.isFinite(v.weightTenthsLb);
+
+/** The saved Today's Lake block, checked. Anything malformed starts the day fresh. */
+function savedTodaysLake(value: unknown, maxAttempts: number): TodaysLakeSave {
+  const dateKey = isObject(value) ? dayOrNull(value.dateKey) : null;
+  if (!isObject(value) || dateKey === null || !Array.isArray(value.attempts)) return initialSave().todaysLake;
+  const attempts = value.attempts
+    .filter(isDailyAttempt)
+    .slice(0, maxAttempts)
+    .map((a) => ({ result: a.result, weightTenthsLb: whole(a.weightTenthsLb) }));
+  return { dateKey, attempts, open: value.open === true && attempts.length < maxAttempts };
 }
 
 const isPendingCatch = (v: unknown): v is PendingCatch =>
@@ -310,6 +391,39 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
           set({ firstSession: { ...fs, firstRewardAt: at } });
           return true;
         },
+        countFishingSession: () => {
+          const fs = get().firstSession;
+          const fishingSessions = fs.fishingSessions + 1;
+          set({ firstSession: { ...fs, fishingSessions } });
+          return fishingSessions;
+        },
+        completeFirstSession: (at) => {
+          const fs = get().firstSession;
+          if (fs.completedAt !== null || !isFirstSessionComplete(fs)) return false;
+          set({ firstSession: { ...fs, completedAt: at } });
+          return true;
+        },
+        startDailyAttempt: (day) => {
+          if (!DAY_KEY.test(day)) return null;
+          const { attempts, open } = attemptsOn(get(), day);
+          if (open || attempts.length >= economy.todaysLakeAttempts) return null;
+          set({ todaysLake: { dateKey: day, attempts: [...attempts], open: true } });
+          return attempts.length;
+        },
+        finishDailyAttempt: (attempt, at) => {
+          const s = get();
+          const t = s.todaysLake;
+          if (!t.open || t.dateKey === null) return null;
+          const clean: DailyAttempt = { result: attempt.result, weightTenthsLb: attempt.result === 'miss' ? 0 : whole(attempt.weightTenthsLb) };
+          const attempts = [...t.attempts, clean];
+          const fs = s.firstSession;
+          set({
+            todaysLake: { dateKey: t.dateKey, attempts, open: false },
+            firstSession: fs.firstDailyAttemptAt === null ? { ...fs, firstDailyAttemptAt: at } : fs,
+          });
+          return { dateKey: t.dateKey, index: attempts.length - 1, attempt: clean, attempts };
+        },
+        settleOpenAttempt: (at) => (get().todaysLake.open ? get().finishDailyAttempt({ result: 'miss', weightTenthsLb: 0 }, at) : null),
         setScreen: (screen) => set({ screen }),
         setDateSeedOverride: (dateKey) => set({ dateSeedOverride: dateKey }),
         resetSave: () => set(initialSave()),
@@ -327,6 +441,7 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
           collection: s.collection,
           pendingCatch: s.pendingCatch,
           firstSession: s.firstSession,
+          todaysLake: s.todaysLake,
         }),
         // A save written with another SAVE_VERSION loads as is, and `merge` fills in and checks the
         // fields. Without a `migrate`, zustand drops any save whose version differs.
@@ -349,6 +464,7 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
             collection: savedCollection(saved.collection) ?? current.collection,
             pendingCatch: isPendingCatch(saved.pendingCatch) ? saved.pendingCatch : null,
             firstSession: savedFirstSession(saved.firstSession, catchesTotal),
+            todaysLake: savedTodaysLake(saved.todaysLake, economy.todaysLakeAttempts),
           };
         },
         // Runs once the read settles, on success and on error.

@@ -48,6 +48,11 @@ export const ECONOMY = {
 
   /** Today's Lake: attempts at the daily trophy per UTC day; gear is evened out there. */
   todaysLakeAttempts: 5,
+  /** The gear tier everyone fishes with in Today's Lake (every slot but the boat). */
+  todaysLakeGearTier: 2,
+  /** Chance the daily trophy bites on a Today's Lake cast, and on a cast into the day's hot spot. */
+  todaysLakeTrophyChance: 0.08,
+  todaysLakeHotSpotChance: 0.3,
 
   /** Starter fake door (spec §6): 72-hour window, shown at most once per session. */
   starterWindowHours: 72,
@@ -79,6 +84,10 @@ const RULES: Partial<Record<keyof Economy, (v: number) => boolean>> = {
   seasonXpPerTier: (v) => v > 0,
   // 0 switches off Keep, and spec §2 rules out tiny storage.
   collectionCapacity: (v) => Number.isInteger(v) && v >= 100,
+  todaysLakeAttempts: (v) => Number.isInteger(v) && v >= 1,
+  todaysLakeGearTier: (v) => Number.isInteger(v),
+  todaysLakeTrophyChance: (v) => v <= 1,
+  todaysLakeHotSpotChance: (v) => v <= 1,
 };
 
 /**

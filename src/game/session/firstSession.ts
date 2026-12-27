@@ -11,6 +11,27 @@ export type TutorialStepName = (typeof TUTORIAL_STEPS)[number];
 /** Spec §7 `return_visit` day buckets, counted in UTC days since the first open. */
 export type ReturnBucket = 'd1' | 'd2_6' | 'd7' | 'd8_29' | 'd30p';
 
+/** App sessions with a cast that `first_session_complete` needs (spec §4: "2 fishing sessions"). */
+export const FIRST_SESSION_FISHING_SESSIONS = 2;
+
+/** The first-session progress `isFirstSessionComplete` reads. */
+export interface FirstSessionProgress {
+  tutorialStep: number;
+  firstRewardAt: number | null;
+  fishingSessions: number;
+  firstDailyAttemptAt: number | null;
+}
+
+/**
+ * Spec §4: `first_session_complete` fires after all of the tutorial catch, 2 fishing sessions, the
+ * first trophy kept (and mounted) and the first Today's Lake attempt.
+ */
+export const isFirstSessionComplete = (p: FirstSessionProgress) =>
+  p.tutorialStep >= TUTORIAL_STEPS.length &&
+  p.firstRewardAt !== null &&
+  p.fishingSessions >= FIRST_SESSION_FISHING_SESSIONS &&
+  p.firstDailyAttemptAt !== null;
+
 /** At most this many `loop_complete` (trophy_kept) events per app session, for the 40 events/day budget. */
 export const TROPHY_KEPT_PER_SESSION = 5;
 
