@@ -23,6 +23,10 @@ export const TODAY_COPY = {
   /** The chip over the lake while casts count as attempts. */
   lakeChip: (title: string, n: number, total: number) => `${title} · cast ${n} of ${total}`,
   freeFishing: 'Free fishing',
+  /** The daily line's buttons (design §5). */
+  lineShare: 'Share',
+  lineCopy: 'Copy',
+  lineCopied: 'Copied ✓',
 } as const;
 
 const WEATHER_LABEL: Readonly<Record<Weather, string>> = {

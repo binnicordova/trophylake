@@ -9,7 +9,7 @@ import { toScenePalette } from '../../scene/palette';
 import { attemptsOn, useGameStore } from '../../state';
 import { TAB_BAR_HEIGHT } from '../components/TabBar';
 import { colors } from '../theme';
-import { dailyLine } from '../today/dailyLine';
+import { dailyLine, shareDailyLine, type ShareLineMethod } from '../today/dailyLine';
 import { lakeFor, TODAY_COPY, todayView, type AttemptTile } from '../today/todayModel';
 import { useDayKey, useNow } from '../today/useToday';
 
@@ -31,22 +31,16 @@ export function TodayScreen() {
   const attempts = useMemo(() => attemptsOn({ todaysLake }, day).attempts, [todaysLake, day]);
   const view = useMemo(() => todayView(lake, attempts, now), [lake, attempts, now]);
   const line = useMemo(() => dailyLine(lake, attempts), [lake, attempts]);
-  const [copied, setCopied] = useState(false);
+  // "Copied ✓" belongs to the line that was copied. The Today tab stays mounted, so a new line
+  // (next attempt, next day) shows "Copy" again.
+  const [copiedLine, setCopiedLine] = useState<string | null>(null);
+  const copied = line !== null && copiedLine === line;
 
-  // Spec §7: share_started / share_completed with surface `daily_lake_line`, for the sheet and for Copy.
   const shareLine = useCallback(
-    async (method: 'sheet' | 'copy') => {
+    async (method: ShareLineMethod) => {
       if (!line) return;
-      const { analytics, share, crash } = getRepos();
-      const params = { surface: 'daily_lake_line', method, attempts: attempts.length };
-      analytics.logEvent('share_started', params);
-      try {
-        const done = method === 'copy' ? await share.copyText(line, 'daily_lake_line') : (await share.shareText(line, 'daily_lake_line')).completed;
-        if (done) analytics.logEvent('share_completed', params);
-        if (done && method === 'copy') setCopied(true);
-      } catch (e) {
-        crash.recordError(e, { during: `daily_line_${method}` });
-      }
+      const done = await shareDailyLine(getRepos(), line, method, attempts.length);
+      if (done && method === 'copy') setCopiedLine(line);
     },
     [line, attempts.length],
   );
@@ -110,10 +104,10 @@ export function TodayScreen() {
             </Text>
             <View style={styles.lineButtons}>
               <Pressable style={[styles.lineButton, styles.shareButton]} onPress={() => void shareLine('sheet')} accessibilityRole="button" testID="today-line-share">
-                <Text style={styles.shareText}>Share</Text>
+                <Text style={styles.shareText}>{TODAY_COPY.lineShare}</Text>
               </Pressable>
               <Pressable style={[styles.lineButton, styles.copyButton]} onPress={() => void shareLine('copy')} accessibilityRole="button" testID="today-line-copy">
-                <Text style={styles.copyText}>{copied ? 'Copied ✓' : 'Copy'}</Text>
+                <Text style={styles.copyText}>{copied ? TODAY_COPY.lineCopied : TODAY_COPY.lineCopy}</Text>
               </Pressable>
             </View>
           </View>
