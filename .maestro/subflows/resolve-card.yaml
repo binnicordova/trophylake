@@ -1,0 +1,13 @@
+# Resolves the catch result card: Release (disabled on the tutorial catch), then Keep if it's still up.
+appId: host.exp.exponent
+---
+- tapOn:
+    id: result-release
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: catch-result
+    commands:
+      - tapOn:
+          id: result-keep

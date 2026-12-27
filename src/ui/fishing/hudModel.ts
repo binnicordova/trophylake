@@ -2,6 +2,7 @@
 // No React here, so Jest pins the words and numbers the player sees.
 import type { Rarity } from '../../config/economy';
 import { speciesTemplate, type Fish } from '../../game/fish';
+import type { FishingState } from '../../game/fishing';
 import type { TensionZone } from '../../game/reel';
 
 
@@ -110,4 +111,21 @@ export const COPY = {
   released: (xp: number) => `Back you go. +${xp} XP`,
   sold: (coins: number) => `Sold for ${coins} coins.`,
   collectionFull: 'Your collection is full. Release or sell this one.',
+  /** Android Back on the result card: the card stays, this says why. */
+  backOnCard: 'Keep, release or sell it to fish on.',
+  backOnFirstCard: 'Keep & mount your first trophy to fish on.',
 } as const;
+
+/**
+ * What Android Back does on the lake (AIN-128). `card`: a landed fish waits on the result card, so
+ * Back stays on it and shows a hint (a reflex Back must not leave the choice unresolved). `loop`: a
+ * cast, bite or fight is under way, so Back is swallowed (letting the fish go or reeling in would
+ * cost the player a catch, or a Today's Lake attempt). `null`: the idle dock is the root screen, so
+ * Back does the usual Android thing and moves the app to the background.
+ */
+export type BackTarget = 'card' | 'loop' | null;
+
+export function backTarget(hasPendingCatch: boolean, phase: FishingState['phase']): BackTarget {
+  if (hasPendingCatch) return 'card';
+  return phase === 'idle' ? null : 'loop';
+}

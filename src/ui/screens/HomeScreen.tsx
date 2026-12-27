@@ -261,6 +261,8 @@ export function HomeScreen() {
       </View>
 
       <FishingHudConnected
+        backEnabled={focused}
+        onBackOnCard={() => showToast(firstCatch ? COPY.backOnFirstCard : COPY.backOnCard)}
         controller={controller}
         pending={pending}
         rewardFor={rewardFor}

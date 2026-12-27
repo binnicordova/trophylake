@@ -1,0 +1,80 @@
+# Android Back mid-catch keeps the player in the game (AIN-128): Back while the line is out and on
+# the catch result card leaves the app in the foreground with the card still up, and the card (the
+# saved one-shot pendingCatch) is still offered after the app is killed and reopened.
+#
+# Android only: Maestro's `back` is the system Back button. The relaunch check needs a real save, so
+# run Metro on the local repos (not `EXPO_PUBLIC_REPOS=stub`):
+#   npx expo start --go
+#   adb -s <serial> reverse tcp:8081 tcp:8081
+#   maestro test .maestro/back-on-card.yaml --device <serial>
+# The debug bridge's `auto_reel` bot holds the reel, so the fight doesn't depend on timing.
+appId: host.exp.exponent
+env:
+  HOST: 127.0.0.1:8081
+---
+- stopApp
+- openLink: exp://${HOST}
+- extendedWaitUntil:
+    visible:
+      id: home-coins
+    timeout: 120000 # a cold Expo Go start downloads the bundle
+# A card left over from an earlier run: clear it first (Release, or Keep on the tutorial catch).
+- runFlow:
+    when:
+      visible:
+        id: catch-result
+    file: subflows/resolve-card.yaml
+- openLink: exp://${HOST}/--/debug?cmd=auto_reel
+- back # the debug screen is on top, so Back pops it as usual
+- extendedWaitUntil:
+    visible:
+      id: cast-ring
+    timeout: 10000
+- swipe:
+    start: 50%, 85%
+    end: 50%, 55%
+    duration: 300
+# Back with the line out is swallowed: still on the lake, the dock is not idle again.
+- back
+- assertVisible:
+    id: home-coins
+- assertNotVisible:
+    id: cast-ring
+- extendedWaitUntil:
+    visible:
+      id: hook-button
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        id: result-keep
+    times: 15
+    commands:
+      - tapOn:
+          id: hook-button
+          optional: true
+          retryTapIfNoChange: false
+- assertVisible:
+    id: catch-result
+# The bug: Back here used to move Expo Go to the background with the choice unresolved.
+- back
+- assertVisible:
+    id: catch-result
+- assertVisible:
+    text: '.*to fish on\..*' # the hint toast (2.4 s; reading the live 3D screen can be slower)
+    optional: true
+- back
+- assertVisible:
+    id: catch-result
+# Killed and reopened, the same catch waits on the card.
+- stopApp
+- openLink: exp://${HOST}
+- extendedWaitUntil:
+    visible:
+      id: catch-result
+    timeout: 120000
+- runFlow: subflows/resolve-card.yaml
+- extendedWaitUntil:
+    visible:
+      id: cast-ring
+    timeout: 15000
