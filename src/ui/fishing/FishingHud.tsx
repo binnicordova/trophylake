@@ -9,6 +9,7 @@ import type { CatchChoice, CatchReward } from '../../config/economy';
 import { generateFish, type Fish } from '../../game/fish';
 import type { FishingController, HudSnapshot } from './FishingController';
 import { backTarget, COPY, fishDisplayName, formatLength, formatWeight, formatWeightKg, RARITY_CHIPS, rarityChipText, REEL_HEADER, type BackTarget } from './hudModel';
+import { CARD_COPY } from '../card/cardModel';
 import { colors } from '../theme';
 import { TensionBar } from './TensionBar';
 
@@ -28,6 +29,10 @@ export interface FishingHudProps {
   /** The next cast is the tutorial catch (the coach's first step shows on the idle dock). */
   tutorialNext: boolean;
   bottomInset: number;
+  /** "Make a trophy card" on the catch card (spec §5.1: always available there). Omit to hide it. */
+  onMakeCard?: () => void;
+  /** Offer the card with "That's a trophy. Show it off?" (a rare fish or the daily trophy). */
+  promptCard?: boolean;
 }
 
 function Coach({ step }: { step: 0 | 1 | 2 }) {
@@ -204,7 +209,23 @@ function ChoiceButton({ label, sub, color, ink, flex, onPress, testID, disabled 
  * Always mounted (in a hidden layer between catches) and updated in place: mounting the whole card on
  * the landed frame was a 42–44 ms commit on the Samsung, mostly layout and text measuring.
  */
-const CatchResult = memo(function CatchResult({ fish, rewardFor, onChoice, firstCatch, bottomInset }: { fish: Fish; rewardFor: FishingHudProps['rewardFor']; onChoice: FishingHudProps['onChoice']; firstCatch: boolean; bottomInset: number }) {
+const CatchResult = memo(function CatchResult({
+  fish,
+  rewardFor,
+  onChoice,
+  firstCatch,
+  bottomInset,
+  onMakeCard,
+  promptCard,
+}: {
+  fish: Fish;
+  rewardFor: FishingHudProps['rewardFor'];
+  onChoice: FishingHudProps['onChoice'];
+  firstCatch: boolean;
+  bottomInset: number;
+  onMakeCard?: () => void;
+  promptCard?: boolean;
+}) {
   const chip = RARITY_CHIPS[fish.rarity];
   const len = formatLength(fish.lengthCm);
   const release = rewardFor(fish, 'release');
@@ -216,6 +237,7 @@ const CatchResult = memo(function CatchResult({ fish, rewardFor, onChoice, first
   return (
     <View style={[styles.card, { marginBottom: bottomInset + 12 }]} testID="catch-result">
       {firstCatch && <Text style={styles.cardKicker}>{COPY.firstCatch}</Text>}
+      {!firstCatch && promptCard && onMakeCard && <Text style={styles.cardKicker}>{CARD_COPY.prompt}</Text>}
       <Text style={styles.cardName} testID="catch-name">
         {fishDisplayName(fish)}
       </Text>
@@ -244,6 +266,11 @@ const CatchResult = memo(function CatchResult({ fish, rewardFor, onChoice, first
         <ChoiceButton label="Release" sub={`+${release.xp} XP`} color={colors.lake} ink={colors.paper} flex={1} onPress={() => choose('release')} testID="result-release" disabled={firstCatch} />
         <ChoiceButton label="Sell" sub={`+${sell.coins} coins`} color={colors.coin} ink={colors.ink} flex={1} onPress={() => choose('sell')} testID="result-sell" disabled={firstCatch} />
       </View>
+      {!firstCatch && onMakeCard && (
+        <Pressable onPress={onMakeCard} style={styles.makeCard} accessibilityRole="button" testID="result-make-card">
+          <Text style={styles.makeCardText}>{CARD_COPY.make}</Text>
+        </Pressable>
+      )}
     </View>
   );
 });
@@ -302,7 +329,7 @@ export function FishingHudConnected({ backEnabled, onBackOnCard, ...props }: Fis
   return <FishingHud {...props} hud={hud} />;
 }
 
-export function FishingHud({ controller, hud, pending, rewardFor, onChoice, toast, firstCatch, tutorialNext, bottomInset }: FishingHudProps) {
+export function FishingHud({ controller, hud, pending, rewardFor, onChoice, toast, firstCatch, tutorialNext, bottomInset, onMakeCard, promptCard }: FishingHudProps) {
   const phase = pending ? null : hud.phase;
   // The card keeps showing the last catch while hidden, so hiding it changes no text.
   const [cardFish, setCardFish] = useState<Fish>(PLACEHOLDER_FISH);
@@ -332,7 +359,7 @@ export function FishingHud({ controller, hud, pending, rewardFor, onChoice, toas
       )}
       <Layer on={pending !== null}>
         <View style={styles.bottom} pointerEvents="box-none">
-          <CatchResult fish={cardFish} rewardFor={rewardFor} onChoice={onChoice} firstCatch={firstCatch} bottomInset={bottomInset} />
+          <CatchResult fish={cardFish} rewardFor={rewardFor} onChoice={onChoice} firstCatch={firstCatch} bottomInset={bottomInset} onMakeCard={onMakeCard} promptCard={promptCard} />
         </View>
       </Layer>
     </View>
@@ -395,6 +422,8 @@ const styles = StyleSheet.create({
   reelSub: { fontSize: 13, fontWeight: '700', color: colors.paper },
   card: { backgroundColor: colors.paper, borderRadius: 22, padding: 16, borderWidth: 2, borderColor: colors.line },
   cardKicker: { fontSize: 14, fontWeight: '700', color: colors.lake, marginBottom: 4 },
+  makeCard: { marginTop: 6, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  makeCardText: { fontSize: 16, fontWeight: '800', color: colors.lake, textDecorationLine: 'underline' },
   cardName: { fontSize: 24, fontWeight: '800', color: colors.ink },
   chip: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 6, marginTop: 8, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: 2, backgroundColor: colors.paperSunk },
   chipGlyph: { fontSize: 14, fontWeight: '900' },

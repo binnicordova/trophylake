@@ -1,4 +1,4 @@
-import { Link, useIsFocused } from 'expo-router';
+import { Link, router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,8 +8,8 @@ import { getRepos } from '../../data';
 import { debugBridge } from '../../debug';
 import type { FishingCue, FishingState } from '../../game/fishing';
 import { dateKeyUtc } from '../../game/rng';
-import { resetCountdown, todaysLakeGear, type TodaysLake } from '../../game/todaysLake';
-import { FishingRig, frameStats, LakeCanvas, LakeScene, markPerf, MAX_DPR, perfMarks, recentFrameTimes, resetFrameStats, toScenePalette, type FightFrameStats, type ScenePalette, type WarmInfo } from '../../scene';
+import { isTodaysTrophy, resetCountdown, todaysLakeGear, type TodaysLake } from '../../game/todaysLake';
+import { FishingRig, frameStats, sceneCapture, LakeCanvas, LakeScene, markPerf, MAX_DPR, perfMarks, recentFrameTimes, resetFrameStats, toScenePalette, type FightFrameStats, type ScenePalette, type WarmInfo } from '../../scene';
 import { useGameStore } from '../../state';
 import { createCoverGate, type CoverGate } from '../components/coverGate';
 import { FpsHud } from '../components/FpsHud';
@@ -20,6 +20,7 @@ import { warmHaptics } from '../fishing/haptics';
 import { COPY } from '../fishing/hudModel';
 import { SessionTracker } from '../session/SessionTracker';
 import { colors } from '../theme';
+import { promptsCard } from '../card/cardModel';
 import { attemptsLeft, lakeFor, lakeTitle, nextDailyCast, TODAY_COPY } from '../today/todayModel';
 import { currentDayKey, useDayKey } from '../today/useToday';
 
@@ -231,6 +232,21 @@ export function HomeScreen() {
     [controller, showToast, tracker],
   );
 
+  // "Make a trophy card": snapshot the lake as it shows the catch now, then open the card screen.
+  // The catch stays pending, so Keep / Release / Sell are still there on the way back.
+  const onMakeCard = useCallback(async () => {
+    const fish = useGameStore.getState().pendingCatch?.fish;
+    if (!fish) return;
+    let snapshotUri: string | null = null;
+    try {
+      snapshotUri = (await sceneCapture.snapshot())?.uri ?? null;
+    } catch (e) {
+      getRepos().crash.recordError(e, { during: 'card_snapshot' });
+    }
+    useGameStore.getState().setCardDraft({ fish, snapshotUri });
+    router.push('/card');
+  }, []);
+
   const onFightFrames = useCallback(
     (stats: FightFrameStats) => {
       if (showDebug) console.log('TL_FIGHT_FPS ' + JSON.stringify(stats));
@@ -310,6 +326,8 @@ export function HomeScreen() {
         firstCatch={firstCatch}
         tutorialNext={tutorialNext}
         bottomInset={hudBottom}
+        onMakeCard={onMakeCard}
+        promptCard={pending ? promptsCard(pending, isTodaysTrophy(lakeFor(day), pending)) : false}
       />
 
       {showDebug && (
