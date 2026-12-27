@@ -5,7 +5,11 @@
 // - `loop_complete`: `trophy_kept` on a Keep (capped per session) and `session_summary` when the app
 //   leaves the foreground. Never one event per cast;
 // - `return_visit` once per later UTC day, on a cold start or a return to the foreground, and
-//   `perf_sample` once per launch.
+//   `perf_sample` once per launch;
+// - Today's Lake: `level_start` when an attempt's cast goes out and `level_end` when it ends
+//   (`level_id=lake_YYYYMMDD`, `score` = the day's best weight in tenths of a lb), one pair per attempt;
+// - `first_session_complete` once the tutorial catch, 2 fishing sessions, the first trophy and the
+//   first Today's Lake attempt are all done (spec §4).
 // A session runs from a cold start or a return to the foreground until the app goes to the background.
 // Tutorial progress is saved in the store, so a relaunch mid-tutorial never repeats an event.
 import type { CatchChoice, CatchReward } from '../../config/economy';
@@ -13,6 +17,7 @@ import type { AnalyticsRepo } from '../../data/AnalyticsRepo';
 import type { AnalyticsParams, DateKey } from '../../data/types';
 import type { Fish } from '../../game/fish';
 import type { FishingCue } from '../../game/fishing';
+import { attemptFor, bestScore, type TodaysLake } from '../../game/todaysLake';
 import {
   deviceTierFor,
   emptyTally,
@@ -25,7 +30,7 @@ import {
   type SessionTally,
   type TutorialStepName,
 } from '../../game/session';
-import type { GameStore } from '../../state/gameStore';
+import type { FinishedAttempt, GameStore } from '../../state/gameStore';
 
 /** Fewer frames than this (about 10 s at 60 fps) is too short a window for `perf_sample`. */
 export const PERF_MIN_FRAMES = 600;
@@ -45,6 +50,15 @@ export interface ChoiceOutcome {
   /** The first trophy was mounted on the wall (show the "Mounted!" message). */
   mountedFirstTrophy: boolean;
 }
+
+/** A Today's Lake cast: the day's lake, and the fish once one is landed. */
+export interface DailyCue {
+  lake: TodaysLake;
+  landed?: Fish | null;
+}
+
+/** Cues that end a cast without a fish: the attempt is a miss. */
+const MISS_CUES: readonly FishingCue[] = ['escaped', 'missed', 'reeled_in'];
 
 const stepIndex = (name: TutorialStepName) => TUTORIAL_STEPS.indexOf(name);
 
@@ -84,9 +98,34 @@ export class SessionTracker {
     if (open.returnBucket) this.log('return_visit', { day_bucket: open.returnBucket });
   }
 
+  /** Logs `first_session_complete` the one time spec §4's checklist is done. */
+  private maybeCompleteFirstSession() {
+    const store = this.deps.store.getState();
+    if (!store.completeFirstSession(this.now())) return;
+    const sec = this.secSinceOpen();
+    this.log('first_session_complete', { fishing_sessions: store.firstSession.fishingSessions, sec_since_open: sec });
+    this.deps.log?.(`TL_TIMING first_session_complete=${sec}`);
+  }
+
+  private levelEnd(done: FinishedAttempt, extra: AnalyticsParams = {}) {
+    this.log('level_end', {
+      level_id: `lake_${done.dateKey}`,
+      attempt: done.index + 1,
+      result: done.attempt.result,
+      success: done.attempt.result !== 'miss',
+      weight_lb_x10: done.attempt.weightTenthsLb,
+      score: bestScore(done.attempts),
+      ...extra,
+    });
+    this.maybeCompleteFirstSession();
+  }
+
   /** The home screen is up with the save loaded (on `day`, UTC). */
   onReady(day: DateKey) {
     this.recordOpen(day);
+    // A Today's Lake cast that was out when the app was killed still spent its attempt.
+    const abandoned = this.deps.store.getState().settleOpenAttempt(this.now());
+    if (abandoned) this.levelEnd(abandoned, { abandoned: true });
     const store = this.deps.store.getState();
     // A player who has never caught a fish starts (or resumes) the tutorial.
     if (store.catchesTotal === 0 && store.advanceTutorial(0)) {
@@ -96,13 +135,35 @@ export class SessionTracker {
     }
   }
 
-  /** Every loop cue. `tutorial` is whether this cast is the guided first catch. */
-  onCue(cue: FishingCue, tutorial: boolean) {
+  /**
+   * Every loop cue. `tutorial` is whether this cast is the guided first catch; `daily` is set on a
+   * Today's Lake cast.
+   */
+  onCue(cue: FishingCue, tutorial: boolean, daily?: DailyCue | null) {
+    const firstCast = cue === 'cast' && this.tally.casts === 0;
     this.tally = tallyCue(this.tally, cue);
+    if (firstCast) {
+      this.deps.store.getState().countFishingSession();
+      this.maybeCompleteFirstSession();
+    }
+    if (daily) this.onDailyCue(cue, daily);
     if (!tutorial) return;
     if (cue === 'cast') this.step('cast');
     else if (cue === 'hooked') this.step('hook');
     else if (cue === 'landed') this.step('reel');
+  }
+
+  private onDailyCue(cue: FishingCue, daily: DailyCue) {
+    const store = this.deps.store.getState();
+    if (cue === 'cast') {
+      const index = store.startDailyAttempt(daily.lake.dateKey);
+      if (index !== null) this.log('level_start', { level_id: daily.lake.levelId, attempt: index + 1 });
+      return;
+    }
+    const landed = cue === 'landed';
+    if (!landed && !MISS_CUES.includes(cue)) return;
+    const done = store.finishDailyAttempt(attemptFor(daily.lake, landed ? (daily.landed ?? null) : null), this.now());
+    if (done) this.levelEnd(done);
   }
 
   /**
@@ -133,6 +194,7 @@ export class SessionTracker {
       this.log('first_reward_claimed', { reward: 'first_trophy', species: fish.speciesId, xp: reward.xp, sec_since_open: sec });
       this.log('tutorial_complete', { sec_since_open: sec });
       this.deps.log?.(`TL_TIMING first_reward=${sec}`);
+      this.maybeCompleteFirstSession();
     }
     return { mountedFirstTrophy: true };
   }

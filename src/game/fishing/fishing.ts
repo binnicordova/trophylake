@@ -17,6 +17,7 @@ import { generateFish, speciesTemplate, type Fish } from '../fish';
 import { initialReelState, setupFight, stepReel, type FightSetup, type ReelState } from '../reel';
 import { createRng } from '../rng';
 import { clamp, finiteOr, lerp } from '../math';
+import { castSpot, dailyCastRoll, type TodaysLake } from '../todaysLake';
 
 /** What the loop needs from the player's gear: `gearStats()` returns a superset. */
 export type FishingGear = Pick<GearStats, 'zoneBonus' | 'reelSpeed' | 'lineGraceSec' | 'biteWaitScale' | 'sizeBias'>;
@@ -31,6 +32,16 @@ export interface FishingContext {
   profiles?: Readonly<Record<string, FightProfile>>;
   /** Species in this lake. Defaults to Season 1's. */
   speciesIds?: readonly string[];
+  /**
+   * A Today's Lake cast: what bites comes from the day, the attempt (0-based) and the spot, so every
+   * player gets the same day. Pair it with `todaysLakeGear()` and `tutorial: false`.
+   */
+  daily?: DailyCast | null;
+}
+
+export interface DailyCast {
+  lake: TodaysLake;
+  attempt: number;
 }
 
 /** The player's swipe from the cast ring, in dp. Up is negative `dy`. */
@@ -80,6 +91,10 @@ export function castTargetFor(swipe: Swipe): CastTarget | null {
 
 /** Everything seeded for one cast: the bite wait and the fish that bites. */
 function castRoll(ctx: FishingContext, castIndex: number, target: CastTarget) {
+  if (ctx.daily) {
+    const roll = dailyCastRoll(ctx.daily.lake, ctx.daily.attempt, castSpot(target));
+    return { waitSec: roll.waitSec * clamp(finiteOr(ctx.gear.biteWaitScale, 1), 0.3, 2), fish: roll.fish };
+  }
   const rng = createRng(`cast:${finiteOr(ctx.sessionSeed, 0) >>> 0}:${castIndex}`);
   const waitSec = rng.range(FISHING.bite.minWaitSec, FISHING.bite.maxWaitSec) * clamp(finiteOr(ctx.gear.biteWaitScale, 1), 0.3, 2);
   const fishSeed = rng.int(1, 0x7fffffff);
