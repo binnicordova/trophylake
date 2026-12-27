@@ -8,11 +8,11 @@
 import { useFrame, type RootState } from '@react-three/fiber/native';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import type { Fish } from '../../game/fish';
+import { generateFish, speciesTemplate, type Fish } from '../../game/fish';
 import { runAt } from '../../game/reel';
 import type { CastTarget, FishingState } from '../../game/fishing';
-import { FishModel } from '../fish';
-import { summarizeFrameTimes, type FpsSummary } from '../frameStats';
+import { FishModel, fishGeometry, fishMaterial } from '../fish';
+import { markPerf, marksNear, perfCost, perfMarks, summarizeFrameTimes, type FpsSummary } from '../frameStats';
 import {
   bobberAt,
   bobberDip,
@@ -45,6 +45,10 @@ export interface FightFrameStats extends FpsSummary {
   /** Draw calls and triangles of the last frame of the fight (gl.info.render). */
   calls: number;
   triangles: number;
+  /** Debug: the slowest frames of the fight, with the perf marks next to each. */
+  slow?: { ms: number; i: number; marks: string[] }[];
+  /** Debug: mean per-frame cost (ms) of the loop tick and the HUD updates inside it. */
+  cost?: { tickMs: number; hudMs: number; hudSetsPerFrame: number };
 }
 
 export interface FishingRigProps {
@@ -58,8 +62,8 @@ export interface FishingRigProps {
 }
 
 /** Species that leap on their runs. */
-const LEAPERS = new Set(['largemouth_bass', 'rainbow_trout']);
-const CREAM = '#FFF7EA';
+/** The rig's line, bobber base and rings. A scene colour (the scene doesn't read UI tokens). */
+const RIG_CREAM = '#FFF7EA';
 const LINE_POINTS = 16;
 const ARC_POINTS = 14;
 
@@ -80,7 +84,7 @@ function createRigMeshes() {
 
   const lineGeo = new THREE.BufferGeometry();
   lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LINE_POINTS * 3), 3).setUsage(THREE.DynamicDrawUsage));
-  const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: CREAM }));
+  const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: RIG_CREAM }));
   line.frustumCulled = false;
 
   // A two-tone bobber: ember top, cream bottom, flat-shaded by vertex colour.
@@ -88,7 +92,7 @@ function createRigMeshes() {
   const pos = bobGeo.getAttribute('position');
   const colors = new Float32Array(pos.count * 3);
   const top = new THREE.Color('#E8533A');
-  const bottom = new THREE.Color(CREAM);
+  const bottom = new THREE.Color(RIG_CREAM);
   for (let f = 0; f < pos.count; f += 3) {
     const cy = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / 3;
     const c = cy > 0 ? top : bottom;
@@ -103,25 +107,33 @@ function createRigMeshes() {
 
   const ripple = new THREE.Mesh(
     new THREE.RingGeometry(0.82, 1, 24),
-    new THREE.MeshBasicMaterial({ color: CREAM, transparent: true, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: RIG_CREAM, transparent: true, depthWrite: false }),
   );
   ripple.rotation.x = -Math.PI / 2;
   ripple.visible = false;
+  ripple.frustumCulled = false;
 
   const target = new THREE.Mesh(
     new THREE.RingGeometry(0.42, 0.56, 24),
-    new THREE.MeshBasicMaterial({ color: CREAM, transparent: true, opacity: 0.9, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: RIG_CREAM, transparent: true, opacity: 0.9, depthWrite: false }),
   );
   target.rotation.x = -Math.PI / 2;
   target.visible = false;
+  target.frustumCulled = false;
 
   const arcGeo = new THREE.BufferGeometry();
   arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_POINTS * 3), 3).setUsage(THREE.DynamicDrawUsage));
-  const arc = new THREE.Points(arcGeo, new THREE.PointsMaterial({ color: CREAM, size: 7, sizeAttenuation: false }));
+  const arc = new THREE.Points(arcGeo, new THREE.PointsMaterial({ color: RIG_CREAM, size: 7, sizeAttenuation: false }));
   arc.frustumCulled = false;
   arc.visible = false;
 
-  return { rod, line, bobber, ripple, target, arc };
+  // A fish drawn only on the warm-up frames, so the shared fish material's program compiles at
+  // startup with the exact attribute layout of a real fish, not on the first hook.
+  const warmFish = new THREE.Mesh(fishGeometry(generateFish(1, 'bluegill')), fishMaterial());
+  warmFish.visible = false;
+  warmFish.frustumCulled = false; // a culled warm-up draw compiles nothing
+
+  return { rod, line, bobber, ripple, target, arc, warmFish };
 }
 
 type RigMeshes = ReturnType<typeof createRigMeshes>;
@@ -155,7 +167,12 @@ interface RigFrame {
   splashAt: number;
   /** Frames drawn so far, up to the warm-up count. */
   warm: number;
-  fight: { times: number[]; last: number; speciesId: string } | null;
+  /** Debug: shader programs alive on the last frame (gl.info.programs). */
+  programs: number;
+  /** Debug: Hermes GC count and total GC time (s) at the last frame. */
+  gcs: number;
+  gcTime: number;
+  fight: { times: number[]; ends: number[]; last: number; speciesId: string } | null;
 }
 
 interface RigFrameArgs {
@@ -174,27 +191,69 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
   const { clock, gl, size } = three;
   const camera = three.camera as THREE.PerspectiveCamera;
   const prevPhase = runtime.state.phase;
+  if (perfMarks.on) {
+    const hs = (globalThis as { HermesInternal?: { getInstrumentedStats?: () => Record<string, number> } }).HermesInternal?.getInstrumentedStats?.();
+    if (hs && hs.js_numGCs !== frame.gcs) {
+      if (frame.gcs >= 0) markPerf(`gc:+${(hs.js_numGCs ?? 0) - frame.gcs}:${Math.round(((hs.js_gcTime ?? 0) - frame.gcTime) * 1000)}ms:heap${Math.round((hs.js_heapSize ?? 0) / 1e6)}MB`);
+      frame.gcs = hs.js_numGCs ?? 0;
+      frame.gcTime = hs.js_gcTime ?? 0;
+    }
+    const programs = gl.info.programs?.length ?? 0;
+    if (programs !== frame.programs) {
+      const list = gl.info.programs ?? [];
+      const newest = list[list.length - 1] as { name?: string; cacheKey?: string } | undefined;
+      markPerf(`programs:${frame.programs}->${programs}:${newest?.name ?? '?'}`);
+      if (frame.programs > 0) console.log(`TL_PROGRAM ${newest?.name} ${newest?.cacheKey}`);
+    }
+    frame.programs = programs;
+  }
+  const tickStart = perfMarks.on ? performance.now() : 0;
   runtime.tick(delta);
+  if (perfMarks.on) {
+    const ms = performance.now() - tickStart;
+    if (ms > 4) markPerf(`tick:${Math.round(ms)}ms`);
+    perfCost.tickMs += ms;
+  }
   const s = runtime.state;
   const now = clock.elapsedTime;
   const k = follow(delta, 3.2);
 
   // Fight-only frame times, so the device report measures the hooked fish with the wiggle running.
-  if (s.phase === 'fighting') {
+  // Only collected when someone listens (debug builds).
+  if (s.phase === 'fighting' && onFight) {
     const t = performance.now();
-    if (!frame.fight) frame.fight = { times: [], last: t, speciesId: s.fish.speciesId };
+    if (!frame.fight) {
+      frame.fight = { times: [], ends: [], last: t, speciesId: s.fish.speciesId };
+      Object.assign(perfCost, { tickMs: 0, hudMs: 0, hudSets: 0 });
+    }
     else {
       frame.fight.times.push(t - frame.fight.last);
+      frame.fight.ends.push(t);
       frame.fight.last = t;
     }
   } else if (frame.fight) {
     const done = frame.fight;
     frame.fight = null;
+    const slow = perfMarks.on
+      ? done.times
+          .map((ms, i) => ({ ms, i }))
+          .sort((a, b) => b.ms - a.ms)
+          .slice(0, 6)
+          .map(({ ms, i }) => ({ ms: Math.round(ms), i, marks: marksNear(done.ends[i] as number, ms) }))
+      : undefined;
     onFight?.({
       ...summarizeFrameTimes(done.times),
       speciesId: done.speciesId,
       calls: gl.info.render.calls,
       triangles: gl.info.render.triangles,
+      slow,
+      cost: perfMarks.on
+        ? {
+            tickMs: Math.round((perfCost.tickMs / Math.max(1, done.times.length)) * 100) / 100,
+            hudMs: Math.round((perfCost.hudMs / Math.max(1, done.times.length)) * 100) / 100,
+            hudSetsPerFrame: Math.round((perfCost.hudSets / Math.max(1, done.times.length)) * 10) / 10,
+          }
+        : undefined,
     });
   }
   if (prevPhase === 'casting' && s.phase !== 'casting') frame.splashAt = now;
@@ -275,7 +334,7 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
         progress: s.reel.progress,
         t: s.reel.t,
         run: run ? (s.reel.t - run.startSec) / Math.max(0.01, run.endSec - run.startSec) : null,
-        leaps: LEAPERS.has(s.fish.speciesId),
+        leaps: speciesTemplate(s.fish.speciesId)?.leaps ?? false,
         phase: (s.fish.seed % 628) / 100,
       });
       g.position.set(pose.position[0], pose.position[1], pose.position[2]);
@@ -304,9 +363,10 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
 
   // Warm-up: draw every rig material on the first frames (under the opaque water, so nothing shows),
   // so their shader programs compile at startup rather than on the first cast, splash or aim.
+  meshes.warmFish.visible = false;
   if (frame.warm < 2) {
     frame.warm++;
-    for (const m of [ripple, target]) {
+    for (const m of [ripple, target, meshes.warmFish]) {
       m.visible = true;
       m.position.set(RIG.dockEnd[0] + 6, WATER_Y - 3, RIG.dockEnd[2]);
     }
@@ -333,7 +393,7 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
 export function FishingRig({ runtime, fish, showing, onFightFrames }: FishingRigProps) {
   const meshes: RigMeshes = useMemo(() => createRigMeshes(), []);
   const fishGroup = useRef<THREE.Group>(null);
-  const frame = useRef<RigFrame>({ eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: RIG.fov, placed: false, lastAim: 0, rodAim: 0, splashAt: -10, warm: 0, fight: null });
+  const frame = useRef<RigFrame>({ eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: RIG.fov, placed: false, lastAim: 0, rodAim: 0, splashAt: -10, warm: 0, programs: 0, gcs: -1, gcTime: 0, fight: null });
   const onFightRef = useRef(onFightFrames);
 
   useEffect(() => {
@@ -344,7 +404,8 @@ export function FishingRig({ runtime, fish, showing, onFightFrames }: FishingRig
     () => () => {
       for (const m of Object.values(meshes)) {
         m.geometry.dispose();
-        (m.material as THREE.Material).dispose();
+        // The shared fish material lives for the whole app session (see fishMaterial).
+        if (m.material !== fishMaterial()) (m.material as THREE.Material).dispose();
       }
     },
     [meshes],
@@ -363,6 +424,7 @@ export function FishingRig({ runtime, fish, showing, onFightFrames }: FishingRig
       <primitive object={meshes.ripple} />
       <primitive object={meshes.target} />
       <primitive object={meshes.arc} />
+      <primitive object={meshes.warmFish} dispose={null} />
       <group ref={fishGroup} visible={false}>
         {fish && <FishModel fish={fish} amplitude={0.06} />}
       </group>
