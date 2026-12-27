@@ -8,10 +8,10 @@
 import { useFrame, type RootState } from '@react-three/fiber/native';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import type { Fish } from '../../game/fish';
+import { generateFish, type Fish } from '../../game/fish';
 import { runAt } from '../../game/reel';
 import type { CastTarget, FishingState } from '../../game/fishing';
-import { FishModel } from '../fish';
+import { FishModel, fishGeometry, fishMaterial } from '../fish';
 import { markPerf, marksNear, perfMarks, summarizeFrameTimes, type FpsSummary } from '../frameStats';
 import {
   bobberAt,
@@ -123,7 +123,12 @@ function createRigMeshes() {
   arc.frustumCulled = false;
   arc.visible = false;
 
-  return { rod, line, bobber, ripple, target, arc };
+  // A fish drawn only on the warm-up frames, so the shared fish material's program compiles at
+  // startup with the exact attribute layout of a real fish, not on the first hook.
+  const warmFish = new THREE.Mesh(fishGeometry(generateFish(1, 'bluegill')), fishMaterial());
+  warmFish.visible = false;
+
+  return { rod, line, bobber, ripple, target, arc, warmFish };
 }
 
 type RigMeshes = ReturnType<typeof createRigMeshes>;
@@ -157,6 +162,8 @@ interface RigFrame {
   splashAt: number;
   /** Frames drawn so far, up to the warm-up count. */
   warm: number;
+  /** Debug: shader programs alive on the last frame (gl.info.programs). */
+  programs: number;
   fight: { times: number[]; ends: number[]; last: number; speciesId: string } | null;
 }
 
@@ -176,6 +183,11 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
   const { clock, gl, size } = three;
   const camera = three.camera as THREE.PerspectiveCamera;
   const prevPhase = runtime.state.phase;
+  if (perfMarks.on) {
+    const programs = gl.info.programs?.length ?? 0;
+    if (programs !== frame.programs) markPerf(`programs:${frame.programs}->${programs}`);
+    frame.programs = programs;
+  }
   const tickStart = perfMarks.on ? performance.now() : 0;
   runtime.tick(delta);
   if (perfMarks.on) {
@@ -321,9 +333,10 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
 
   // Warm-up: draw every rig material on the first frames (under the opaque water, so nothing shows),
   // so their shader programs compile at startup rather than on the first cast, splash or aim.
+  meshes.warmFish.visible = false;
   if (frame.warm < 2) {
     frame.warm++;
-    for (const m of [ripple, target]) {
+    for (const m of [ripple, target, meshes.warmFish]) {
       m.visible = true;
       m.position.set(RIG.dockEnd[0] + 6, WATER_Y - 3, RIG.dockEnd[2]);
     }
@@ -350,7 +363,7 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
 export function FishingRig({ runtime, fish, showing, onFightFrames }: FishingRigProps) {
   const meshes: RigMeshes = useMemo(() => createRigMeshes(), []);
   const fishGroup = useRef<THREE.Group>(null);
-  const frame = useRef<RigFrame>({ eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: RIG.fov, placed: false, lastAim: 0, rodAim: 0, splashAt: -10, warm: 0, fight: null });
+  const frame = useRef<RigFrame>({ eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: RIG.fov, placed: false, lastAim: 0, rodAim: 0, splashAt: -10, warm: 0, programs: 0, fight: null });
   const onFightRef = useRef(onFightFrames);
 
   useEffect(() => {
@@ -380,6 +393,7 @@ export function FishingRig({ runtime, fish, showing, onFightFrames }: FishingRig
       <primitive object={meshes.ripple} />
       <primitive object={meshes.target} />
       <primitive object={meshes.arc} />
+      <primitive object={meshes.warmFish} dispose={null} />
       <group ref={fishGroup} visible={false}>
         {fish && <FishModel fish={fish} amplitude={0.06} />}
       </group>
