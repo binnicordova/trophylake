@@ -28,8 +28,12 @@ import { markPerf, perfCost, perfMarks } from '../../scene/frameStats';
 import { haptic, playCueHaptic } from './haptics';
 
 type HudValue = 'tension' | 'zoneLo' | 'zoneHi' | 'progress';
-/** The smallest HUD move worth a `setValue` (a fraction of the bar or ring). */
-export const HUD_EPSILON = 0.001;
+/**
+ * The smallest HUD move worth a `setValue`: about 0.3 px on the bar. The reel ring's `progress`
+ * stays JS-driven (an SVG dash the native driver can't run), so it uses a coarser 0.004, about
+ * 1 px of the ring.
+ */
+export const HUD_EPSILON: Readonly<Record<HudValue, number>> = { tension: 0.001, zoneLo: 0.001, zoneHi: 0.001, progress: 0.004 };
 
 export interface HudSnapshot {
   phase: FishingState['phase'];
@@ -224,7 +228,9 @@ export class FishingController implements FishingRuntime {
    * even when the value hasn't changed. Moves under `HUD_EPSILON` (about 0.3 px on the bar) are skipped.
    */
   private setHud(key: HudValue, v: number) {
-    if (Math.abs(v - this.hudLast[key]) < HUD_EPSILON) return;
+    const last = this.hudLast[key];
+    // Exact repeats always skip; the ends (an empty or full ring) always land.
+    if (v === last || (Math.abs(v - last) < HUD_EPSILON[key] && v !== 0 && v !== 1)) return;
     this.hudLast[key] = v;
     this[key].setValue(v);
     if (perfMarks.on) perfCost.hudSets++;
