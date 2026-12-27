@@ -55,6 +55,8 @@ export interface SpeciesTemplate {
   /** An average-condition fish of `refLengthCm` weighs `refWeightLb`; weight scales with length³. */
   refLengthCm: number;
   refWeightLb: number;
+  /** Jumps clear of the water during a fight (the rig's leap arc). */
+  leaps: boolean;
   colors: FishColors;
   /** Patterns a common-tier fish of this species can have. */
   commonPatterns: readonly PatternId[];
@@ -106,6 +108,7 @@ export const SPECIES: Readonly<Record<string, SpeciesTemplate>> = {
     ],
     refLengthCm: 20,
     refWeightLb: 0.36,
+    leaps: false,
     colors: { base: [200, 0.35, 0.38], belly: [30, 0.8, 0.6], pattern: [210, 0.3, 0.24], fin: [200, 0.3, 0.3] },
     commonPatterns: ['barred', 'plain'],
     body: { depth: 0.48, girth: 0.17, tail: 'forked' },
@@ -124,6 +127,7 @@ export const SPECIES: Readonly<Record<string, SpeciesTemplate>> = {
     ],
     refLengthCm: 25,
     refWeightLb: 0.45,
+    leaps: false,
     colors: { base: [50, 0.65, 0.5], belly: [45, 0.4, 0.85], pattern: [100, 0.4, 0.22], fin: [20, 0.75, 0.55] },
     commonPatterns: ['barred'],
     body: { depth: 0.26, girth: 0.15, tail: 'forked' },
@@ -142,6 +146,7 @@ export const SPECIES: Readonly<Record<string, SpeciesTemplate>> = {
     ],
     refLengthCm: 40,
     refWeightLb: 2.3,
+    leaps: true,
     colors: { base: [95, 0.35, 0.38], belly: [60, 0.25, 0.85], pattern: [110, 0.4, 0.18], fin: [90, 0.3, 0.35] },
     commonPatterns: ['plain', 'speckled'],
     body: { depth: 0.3, girth: 0.18, tail: 'square' },
@@ -160,6 +165,7 @@ export const SPECIES: Readonly<Record<string, SpeciesTemplate>> = {
     ],
     refLengthCm: 40,
     refWeightLb: 1.6,
+    leaps: true,
     colors: { base: [170, 0.25, 0.5], belly: [340, 0.45, 0.82], pattern: [280, 0.15, 0.2], fin: [170, 0.2, 0.45] },
     commonPatterns: ['speckled'],
     body: { depth: 0.22, girth: 0.13, tail: 'square' },
@@ -178,6 +184,7 @@ export const SPECIES: Readonly<Record<string, SpeciesTemplate>> = {
     ],
     refLengthCm: 50,
     refWeightLb: 2.7,
+    leaps: false,
     colors: { base: [210, 0.12, 0.45], belly: [40, 0.15, 0.88], pattern: [220, 0.2, 0.2], fin: [210, 0.12, 0.38] },
     commonPatterns: ['speckled', 'plain'],
     body: { depth: 0.17, girth: 0.16, tail: 'forked' },

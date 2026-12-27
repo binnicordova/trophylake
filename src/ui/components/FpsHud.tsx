@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PixelRatio, StyleSheet, Text, View } from 'react-native';
-import { frameStats, MAX_DPR, recentFrameTimes, summarizeFrameTimes, type FpsSummary } from '../../scene';
+import { frameStats, markPerf, MAX_DPR, recentFrameTimes, summarizeFrameTimes, type FpsSummary } from '../../scene';
 import { colors } from '../theme';
 
 const LOG_EVERY_MS = 10_000;
@@ -17,7 +17,9 @@ export function FpsHud() {
   useEffect(() => {
     const poll = setInterval(() => setTick((t) => t + 1), 500);
     const log = setInterval(() => {
+      const t0 = performance.now();
       const s = summarizeFrameTimes(recentFrameTimes());
+      const t1 = performance.now();
       setSummary(s);
       console.log(
         'TL_FPS ' +
@@ -29,6 +31,7 @@ export function FpsHud() {
             nativeDpr: PixelRatio.get(),
           }),
       );
+      markPerf(`fpshud:sum${Math.round(t1 - t0)}ms:log${Math.round(performance.now() - t1)}ms`);
     }, LOG_EVERY_MS);
     return () => {
       clearInterval(poll);

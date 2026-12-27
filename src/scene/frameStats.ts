@@ -54,6 +54,28 @@ export function markPaused() {
   frameStats.instFps = 0;
 }
 
+/**
+ * Debug-only perf marks: named moments (HUD publish and commit, press, haptic) with their
+ * `performance.now()` time, so the slowest fight frames can be explained. Off unless enabled.
+ */
+export const perfMarks = { on: false, list: [] as { t: number; name: string }[] };
+
+/** Debug-only per-frame costs (ms) summed over the current fight: the loop tick and the HUD updates in it. */
+export const perfCost = { tickMs: 0, hudMs: 0, hudSets: 0 };
+const MAX_MARKS = 256;
+
+export function markPerf(name: string) {
+  if (!perfMarks.on) return;
+  perfMarks.list.push({ t: performance.now(), name });
+  if (perfMarks.list.length > MAX_MARKS) perfMarks.list.shift();
+}
+
+/** The marks that fell inside the frame that ended at `end` and took `ms`, plus one frame before it. */
+export function marksNear(end: number, ms: number): string[] {
+  const from = end - ms - 17;
+  return perfMarks.list.filter((m) => m.t > from && m.t <= end).map((m) => m.name);
+}
+
 export function recentFrameTimes(): number[] {
   const s = frameStats;
   const out: number[] = [];

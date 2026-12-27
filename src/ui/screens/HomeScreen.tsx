@@ -7,7 +7,7 @@ import { SEASON_1 } from '../../config/season1';
 import { getRepos } from '../../data';
 import { debugBridge } from '../../debug';
 import { dateKeyUtc } from '../../game/rng';
-import { FishingRig, frameStats, LakeCanvas, LakeScene, MAX_DPR, recentFrameTimes, toScenePalette, type FightFrameStats, type ScenePalette } from '../../scene';
+import { FishingRig, frameStats, LakeCanvas, LakeScene, markPerf, MAX_DPR, perfMarks, recentFrameTimes, toScenePalette, type FightFrameStats, type ScenePalette } from '../../scene';
 import { useGameStore } from '../../state';
 import { FpsHud } from '../components/FpsHud';
 import { FishingController } from '../fishing/FishingController';
@@ -24,7 +24,7 @@ const PERF_SAMPLE_MS = 30_000;
 /** When the JS bundle loaded: the in-app clock for the first-session timings (spec §4). */
 const OPENED_AT = Date.now();
 
-/** A fresh seed per app launch (the debug bridge's set-seed command replays one). */
+/** A fresh seed per app launch for the loop's fish rolls (the debug bridge's `set_date_seed` sets the date key, not this). */
 const newSessionSeed = () => Math.floor(Date.now() / 1000) >>> 0;
 
 // Home: the dock at the lake, ready to fish at once (design §4 screen 01: no title screen). The
@@ -61,9 +61,7 @@ export function HomeScreen() {
         const s = useGameStore.getState();
         return s.hydrated && s.pendingCatch === null;
       },
-      onLanded: (fish) => {
-        useGameStore.getState().landCatch(fish);
-      },
+      onLanded: (fish) => useGameStore.getState().landCatch(fish),
       autoReel: () => debugBridge.autoReel(),
       // QA scripts and Maestro follow the loop through logcat.
       onCue: (cue) => {
@@ -80,6 +78,10 @@ export function HomeScreen() {
     const p = controller.snapshot().phase;
     return p === 'casting' || p === 'waiting';
   });
+
+  useEffect(() => {
+    perfMarks.on = showDebug; // debug-only marks that explain slow fight frames
+  }, [showDebug]);
 
   useEffect(() => {
     useGameStore.getState().setScreen('home');
@@ -113,7 +115,9 @@ export function HomeScreen() {
   useEffect(() => {
     if (!focused) return;
     const id = setInterval(() => {
+      const t0 = performance.now();
       if (tracker.samplePerf(recentFrameTimes(), `dpr${MAX_DPR}`)) clearInterval(id);
+      markPerf(`perfsample:${Math.round(performance.now() - t0)}ms`);
     }, PERF_SAMPLE_MS);
     return () => clearInterval(id);
   }, [focused, tracker]);
@@ -178,7 +182,7 @@ export function HomeScreen() {
         }}
       >
         <LakeScene palette={palette} orbit={false} />
-        <FishingRig runtime={controller} fish={rigFish} showing={showing} onFightFrames={onFightFrames} />
+        <FishingRig runtime={controller} fish={rigFish} showing={showing} onFightFrames={showDebug ? onFightFrames : undefined} />
       </LakeCanvas>
     ),
     [palette, focused, showDebug, controller, rigFish, showing, onFightFrames],

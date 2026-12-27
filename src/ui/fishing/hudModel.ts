@@ -4,23 +4,6 @@ import type { Rarity } from '../../config/economy';
 import { speciesTemplate, type Fish } from '../../game/fish';
 import type { TensionZone } from '../../game/reel';
 
-/** UI tokens from the design pack (§2). */
-export const UI = {
-  paper: '#FFF7EA',
-  paperSunk: '#F3E5CC',
-  line: '#E2CFAF',
-  night: '#14303A',
-  ink: '#1E2A32',
-  inkMuted: '#52606B',
-  ember: '#F5913E',
-  lake: '#1C6A74',
-  coin: '#F2C14E',
-  /** Tension bar zones (§4): SLACK dots, SWEET SPOT solid, EASY stripes, SNAP zigzag. */
-  slack: '#7FB2E5',
-  sweet: '#FFE08A',
-  easy: '#F5913E',
-  snap: '#8E2C7A',
-} as const;
 
 const words = (id: string) => id.split('_').join(' ');
 const capital = (s: string) => (s.length > 0 ? s[0]!.toUpperCase() + s.slice(1) : s);
@@ -34,6 +17,12 @@ export function fishDisplayName(fish: Pick<Fish, 'speciesId' | 'genes'>): string
 }
 
 /** "6 lb 1 oz" (in-app weights, design §3). Under a pound it's ounces only. */
+/** "2.72 kg" (two decimals), for the metric line under the weight. */
+export function formatWeightKg(weightLb: number): string {
+  const w = Number.isFinite(weightLb) ? Math.max(0, weightLb) : 0;
+  return `${(Math.round(w * 0.4536 * 100) / 100).toFixed(2)} kg`;
+}
+
 export function formatWeight(weightLb: number): string {
   const w = Number.isFinite(weightLb) ? Math.max(0, weightLb) : 0;
   let lb = Math.floor(w);
