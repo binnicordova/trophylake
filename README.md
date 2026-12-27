@@ -27,7 +27,9 @@ The **Debug** link opens the debug bridge viewer (`/debug`), which shows the gam
 
 **Useful variants:**
 - `EXPO_PUBLIC_REPOS=stub npx expo start --go` runs on in-memory repos (for Maestro and demos).
-- Deep-link debug commands look like `exp://127.0.0.1:8081/--/debug?cmd=grant_coins&amount=500`. The other commands are `force_bite` and `set_date_seed&date=YYYYMMDD`.
+- Deep-link debug commands look like `exp://127.0.0.1:8081/--/debug?cmd=grant_coins&amount=500`. The other commands are `force_bite`, `set_date_seed&date=YYYYMMDD` (or `date=today`), and `auto_reel` (a bot holds the reel, used by the Maestro flow; `auto_reel&on=0` turns it off).
+
+`expo start` keeps `tsconfig.json` as committed. Typed routes are off (no `experiments.typedRoutes`), so the CLI strips `.expo/types/**/*.ts` and `expo-env.d.ts` from `include`, and the committed list already leaves them out. If you turn typed routes on, commit the two entries the CLI adds back.
 
 ## Scripts
 | Script | What it does |
