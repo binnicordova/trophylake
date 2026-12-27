@@ -20,6 +20,9 @@ Add native modules only with `npx expo install <pkg>`, then add a row here. A mo
 | `expo-haptics` | ~58.0.8 | yes | Included in Expo Go | Bite, hook, strain, run and landing haptics (design §4) |
 | `react-native-safe-area-context` | ~5.11.1 | yes | Included in Expo Go | Safe-area insets |
 | `react-native-screens` | ~4.31.0 | yes | Included in Expo Go | Native screens for Expo Router |
+| `expo-build-properties` | ~58.0.12 | no (config plugin only) | n/a (applies at `prebuild`; Expo Go ignores it) | Store builds only: adds the R8 keep rule `-keep class expo.modules.gl.** { *; }`. Without it, minified release builds crash when the lake scene mounts (`GLView`'s constructor gets stripped; AIN-120) |
+| `react-native-reanimated` | 4.7.1 | yes | Included in Expo Go | Not used by our code. A peer of expo-router (its drawer), so npm installs it anyway. It's pinned to the SDK 58 version (AIN-120) |
+| `react-native-worklets` | 0.13.3 | yes | Included in Expo Go | Not used by our code. A peer of reanimated and expo-modules-core. Pinned to the SDK 58 version (AIN-120): unpinned, npm picked 0.15.0, which crashed release JS in Expo Go and doesn't compile in a store build |
 | `react-native` | 0.88.2 | yes | Bundled in Expo Go SDK 58 | Runtime |
 | `react` / `react-dom` | 19.3.0 | no | n/a (JS) | React. `react-dom` is pinned for expo-router's web peers |
 | `three` | ^0.188.0 | no | n/a (JS) | 3D engine. Metro aliases it to `three/build/three.module.js` (PR #6) |
