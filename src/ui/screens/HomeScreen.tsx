@@ -19,7 +19,7 @@ import { colors } from '../theme';
 const TOAST_MS = 2400;
 /** The first reward ("Mounted!") stays up longer: it's the moment the first session builds to. */
 const FIRST_REWARD_TOAST_MS = 4000;
-/** How often to try the once-per-session `perf_sample` (it needs ~10 s of rendered frames). */
+/** How often to try the once-per-launch `perf_sample` (it needs ~10 s of rendered frames). */
 const PERF_SAMPLE_MS = 30_000;
 /** When the JS bundle loaded: the in-app clock for the first-session timings (spec §4). */
 const OPENED_AT = Date.now();
@@ -98,13 +98,15 @@ export function HomeScreen() {
   }, []);
 
   // Analytics: the open (return_visit, tutorial_begin) once the save is loaded, the session summary
-  // when the app leaves the foreground, and one perf_sample per session.
+  // when the app leaves the foreground, a new session (and return_visit) when it comes back, and one
+  // perf_sample per launch.
   useEffect(() => {
     if (hydrated) tracker.onReady(dateKeyUtc(new Date()));
   }, [hydrated, tracker]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'background') tracker.onBackground();
+      else if (next === 'active') tracker.onForeground(dateKeyUtc(new Date()));
     });
     return () => sub.remove();
   }, [tracker]);

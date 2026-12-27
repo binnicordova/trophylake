@@ -107,6 +107,44 @@ describe('SessionTracker: loop_complete and perf_sample (spec §7)', () => {
     expect(s.events[0]?.params).toMatchObject({ kind: 'session_summary', casts: 12, duration_sec: 60 });
   });
 
+  it('a resume after a long gap reports only the foreground time', () => {
+    const s = setup({ catchesTotal: 1 });
+    s.tracker.onReady('20261226');
+    s.tracker.onCue('cast', false);
+    s.advance(60_000);
+    s.tracker.onBackground();
+    s.advance(8 * 3600_000);
+    s.tracker.onForeground('20261226');
+    s.tracker.onCue('cast', false);
+    s.advance(60_000);
+    s.tracker.onBackground();
+    expect(s.events.map((e) => [e.name, e.params?.duration_sec])).toEqual([
+      ['loop_complete', 60],
+      ['loop_complete', 60],
+    ]);
+  });
+
+  it('a resume on the next day logs return_visit d1 exactly once', () => {
+    const s = setup({ catchesTotal: 1 });
+    s.tracker.onReady('20261226');
+    s.tracker.onBackground();
+    s.tracker.onForeground('20261227');
+    s.tracker.onBackground();
+    s.tracker.onForeground('20261227');
+    expect(s.events).toEqual([{ name: 'return_visit', params: { day_bucket: 'd1' } }]);
+  });
+
+  it('a foreground without a background first (iOS inactive -> active) keeps the session going', () => {
+    const s = setup({ catchesTotal: 1 });
+    s.tracker.onReady('20261226');
+    s.tracker.onCue('cast', false);
+    s.advance(30_000);
+    s.tracker.onForeground('20261227');
+    s.advance(30_000);
+    s.tracker.onBackground();
+    expect(s.events).toEqual([{ name: 'loop_complete', params: expect.objectContaining({ kind: 'session_summary', duration_sec: 60 }) }]);
+  });
+
   it('caps trophy_kept per session', () => {
     const s = setup({ catchesTotal: 1 });
     const fish = generateFish(7, 'bluegill');
@@ -121,5 +159,11 @@ describe('SessionTracker: loop_complete and perf_sample (spec §7)', () => {
     expect(s.tracker.samplePerf(Array(PERF_MIN_FRAMES).fill(16.7), 'dpr2')).toBe(false);
     expect(s.events).toEqual([{ name: 'perf_sample', params: { fps_avg: 59.9, fps_p5: 59.9, device_tier: 'high', quality_level: 'dpr2' } }]);
     expect(s.props.device_tier).toBe('high');
+  });
+
+  it('perf_sample ignores non-finite and zero frame times in fps_avg', () => {
+    const s = setup({ catchesTotal: 1 });
+    expect(s.tracker.samplePerf([...Array(PERF_MIN_FRAMES).fill(20), 0, NaN, Infinity], 'dpr2')).toBe(true);
+    expect(s.events[0]?.params).toMatchObject({ fps_avg: 50, fps_p5: 50 });
   });
 });
