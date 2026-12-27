@@ -1,0 +1,65 @@
+# First session in Expo Go (spec §4): open, cast, hook the guaranteed tutorial bite, reel it in, then
+# keep and mount the first trophy.
+#
+# Every run must start from a fresh save, so run Metro on the in-memory repos:
+#   EXPO_PUBLIC_REPOS=stub npx expo start
+#   adb -s <serial> reverse tcp:8081 tcp:8081
+#   maestro test .maestro/first-session.yaml --device <serial>
+# The debug bridge's `auto_reel` bot holds the reel, so the fight doesn't depend on timing.
+appId: host.exp.exponent
+env:
+  HOST: 127.0.0.1:8081
+---
+- stopApp
+- openLink: exp://${HOST}
+- extendedWaitUntil:
+    visible:
+      id: coach-1 # "Welcome to the dock!"
+    timeout: 120000 # a cold Expo Go start downloads the bundle
+- openLink: exp://${HOST}/--/debug?cmd=auto_reel
+- back
+- extendedWaitUntil:
+    visible:
+      id: cast-ring
+    timeout: 10000
+- swipe:
+    start: 50%, 85%
+    end: 50%, 55%
+    duration: 300
+- extendedWaitUntil:
+    visible:
+      id: hook-button
+    timeout: 20000
+# Reading the live 3D screen is slow, so a tap can land after the bite window. The tutorial fish
+# bites again, so keep tapping HOOK! until the catch card is up (the bot reels in between).
+- repeat:
+    while:
+      notVisible:
+        id: result-keep
+    times: 15
+    commands:
+      - tapOn:
+          id: hook-button
+          optional: true
+          retryTapIfNoChange: false
+- assertVisible:
+    id: result-keep
+- assertVisible: "Your first catch! Let's hang it on the wall."
+- assertVisible: "Keep & mount"
+- tapOn:
+    id: result-keep
+- extendedWaitUntil:
+    visible:
+      id: cast-ring # ready for the next cast
+    timeout: 15000
+# The "Mounted!" message is up for 4 s, which can pass while Maestro reads the live 3D screen, so
+# check the saved result and the analytics buffer on the (static) debug screen instead.
+- openLink: exp://${HOST}/--/debug
+- extendedWaitUntil:
+    visible:
+      id: debug-state
+    timeout: 10000
+- assertVisible: '.*"mountedTrophies":1,"tutorialStep":5.*'
+- assertVisible: '.*first_reward_claimed.*'
+- assertVisible: '.*tutorial_complete.*'
+- back

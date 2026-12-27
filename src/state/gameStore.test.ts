@@ -80,6 +80,45 @@ describe('game store', () => {
     expect(store.getState().pendingCatch).toBeNull();
   });
 
+  it('loads a v3 save without firstSession: past the tutorial if the player has caught a fish', async () => {
+    for (const [catchesTotal, step] of [
+      [0, -1],
+      [4, 5],
+    ] as const) {
+      const repo = new MemoryPlayerRepo();
+      await repo.save(SAVE_KEY, JSON.stringify({ state: { coins: 7, catchesTotal }, version: 3 }));
+      const store = createGameStore(repo);
+      await flush();
+      expect(store.getState().firstSession).toEqual({ firstOpenDay: null, lastOpenDay: null, tutorialStep: step, firstRewardAt: null });
+    }
+  });
+
+  it('checks a saved firstSession and clamps the tutorial step', async () => {
+    const repo = new MemoryPlayerRepo();
+    const firstSession = { firstOpenDay: '2026-12-26', lastOpenDay: '20261227', tutorialStep: 99, firstRewardAt: 'soon' };
+    await repo.save(SAVE_KEY, JSON.stringify({ state: { catchesTotal: 1, firstSession }, version: SAVE_VERSION }));
+    const store = createGameStore(repo);
+    await flush();
+    expect(store.getState().firstSession).toEqual({ firstOpenDay: null, lastOpenDay: '20261227', tutorialStep: 5, firstRewardAt: null });
+  });
+
+  it('records opens per UTC day and moves the tutorial forward in order only', () => {
+    const store = createGameStore(new MemoryPlayerRepo());
+    const s = () => store.getState();
+    expect(s().recordOpen('20261226')).toEqual({ first: true, returnBucket: null });
+    expect(s().recordOpen('20261226')).toEqual({ first: false, returnBucket: null });
+    expect(s().recordOpen('20261227')).toEqual({ first: false, returnBucket: 'd1' });
+    expect(s().recordOpen('not-a-day')).toEqual({ first: false, returnBucket: null });
+    expect(s().advanceTutorial(2)).toBe(false);
+    expect(s().advanceTutorial(0)).toBe(true);
+    expect(s().advanceTutorial(0)).toBe(false);
+    for (let i = 1; i <= 5; i++) expect(s().advanceTutorial(i)).toBe(true);
+    expect(s().advanceTutorial(6)).toBe(false);
+    expect(s().claimFirstReward(5)).toBe(true);
+    expect(s().claimFirstReward(6)).toBe(false);
+    expect(s().firstSession.firstRewardAt).toBe(5);
+  });
+
   it.each([0, SAVE_VERSION + 1])('keeps a save written with version %i', async (version) => {
     const repo = repoWithSave(version);
     const store = createGameStore(repo);

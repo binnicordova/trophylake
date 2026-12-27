@@ -21,6 +21,10 @@ export interface DebugSnapshot {
   fps: number;
   /** The Today's Lake seed in use (the override, or today's UTC date). */
   dateKey: DateKey;
+  /** Trophies mounted on the cabin wall (the first one is the first-session reward). */
+  mountedTrophies: number;
+  /** First-session tutorial progress: -1 before it begins, 5 when the first trophy is mounted. */
+  tutorialStep: number;
 }
 
 export type DebugResult = { ok: true } | { ok: false; error: string };
@@ -95,6 +99,8 @@ export function createDebugBridge(deps: { store: GameStore; enabled: () => boole
         lastCatch: s.lastCatch,
         fps: Math.round(fpsSource()),
         dateKey: dateKey(),
+        mountedTrophies: s.collection.filter((k) => k.mounted).length,
+        tutorialStep: s.firstSession.tutorialStep,
       };
     },
 

@@ -68,7 +68,7 @@ The rest of the app imports only these interfaces and `getRepos()` from `src/dat
 | Geometry | Drawn **non-indexed** (`toNonIndexed()`). Flat shading shares no vertices, and the Android emulator's GL dropped indexed instanced draws |
 | three import | Metro aliases `three` to `three/build/three.module.js` (`metro.config.js`), so there's one copy of three |
 
-**Budget target** (Samsung SM-A266M and the emulator): aim for 60 fps, and never drop below 30. Check with the dev fps HUD or the `TL_FPS` log lines. The `perf_sample` analytics event (fps_avg, fps_p5, device_tier, quality_level, once per session) is defined in `src/data/types.ts`; the scene starts sending it with the analytics build.
+**Budget target** (Samsung SM-A266M and the emulator): aim for 60 fps, and never drop below 30. Check with the dev fps HUD or the `TL_FPS` log lines. The `perf_sample` analytics event (fps_avg, fps_p5, device_tier, quality_level, once per launch) is defined in `src/data/types.ts`; the scene starts sending it with the analytics build.
 
 ## Debug bridge (`src/debug/`)
 - **When it's on:** always in dev. In release builds, only when remote config `debug_bridge_enabled` is true.

@@ -1,20 +1,28 @@
 import { Link, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { catchReward, gearStats, type CatchChoice } from '../../config/economy';
 import { SEASON_1 } from '../../config/season1';
 import { getRepos } from '../../data';
 import { debugBridge } from '../../debug';
-import { FishingRig, frameStats, LakeCanvas, LakeScene, toScenePalette, type FightFrameStats, type ScenePalette } from '../../scene';
+import { dateKeyUtc } from '../../game/rng';
+import { FishingRig, frameStats, LakeCanvas, LakeScene, MAX_DPR, recentFrameTimes, toScenePalette, type FightFrameStats, type ScenePalette } from '../../scene';
 import { useGameStore } from '../../state';
 import { FpsHud } from '../components/FpsHud';
 import { FishingController } from '../fishing/FishingController';
 import { FishingHudConnected } from '../fishing/FishingHud';
 import { COPY } from '../fishing/hudModel';
+import { SessionTracker } from '../session/SessionTracker';
 import { colors } from '../theme';
 
 const TOAST_MS = 2400;
+/** The first reward ("Mounted!") stays up longer: it's the moment the first session builds to. */
+const FIRST_REWARD_TOAST_MS = 4000;
+/** How often to try the once-per-launch `perf_sample` (it needs ~10 s of rendered frames). */
+const PERF_SAMPLE_MS = 30_000;
+/** When the JS bundle loaded: the in-app clock for the first-session timings (spec §4). */
+const OPENED_AT = Date.now();
 
 /** A fresh seed per app launch (the debug bridge's set-seed command replays one). */
 const newSessionSeed = () => Math.floor(Date.now() / 1000) >>> 0;
@@ -25,6 +33,7 @@ export function HomeScreen() {
   const coins = useGameStore((s) => s.coins);
   const pending = useGameStore((s) => s.pendingCatch?.fish ?? null);
   const tutorialNext = useGameStore((s) => s.hydrated && s.catchesTotal === 0);
+  const hydrated = useGameStore((s) => s.hydrated);
   const insets = useSafeAreaInsets();
   const [palette, setPalette] = useState<ScenePalette>(() => toScenePalette(SEASON_1.palette));
   const [toast, setToast] = useState<string | null>(null);
@@ -32,6 +41,15 @@ export function HomeScreen() {
   const showDebug = debugBridge.isEnabled();
   const focused = useIsFocused(); // the lake stops rendering while /debug (or any screen) is on top
 
+  const [tracker] = useState(
+    () =>
+      new SessionTracker({
+        analytics: getRepos().analytics,
+        store: useGameStore,
+        openedAt: OPENED_AT,
+        log: debugBridge.isEnabled() ? (line) => console.log(line) : undefined,
+      }),
+  );
   const [controller] = useState(() => {
     const sessionSeed = newSessionSeed();
     return new FishingController({
@@ -50,6 +68,7 @@ export function HomeScreen() {
       // QA scripts and Maestro follow the loop through logcat.
       onCue: (cue) => {
         if (debugBridge.isEnabled()) console.log('TL_CUE ' + cue);
+        tracker.onCue(cue, useGameStore.getState().catchesTotal === 0);
       },
     });
   });
@@ -78,6 +97,27 @@ export function HomeScreen() {
     };
   }, []);
 
+  // Analytics: the open (return_visit, tutorial_begin) once the save is loaded, the session summary
+  // when the app leaves the foreground, a new session (and return_visit) when it comes back, and one
+  // perf_sample per launch.
+  useEffect(() => {
+    if (hydrated) tracker.onReady(dateKeyUtc(new Date()));
+  }, [hydrated, tracker]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'background') tracker.onBackground();
+      else if (next === 'active') tracker.onForeground(dateKeyUtc(new Date()));
+    });
+    return () => sub.remove();
+  }, [tracker]);
+  useEffect(() => {
+    if (!focused) return;
+    const id = setInterval(() => {
+      if (tracker.samplePerf(recentFrameTimes(), `dpr${MAX_DPR}`)) clearInterval(id);
+    }, PERF_SAMPLE_MS);
+    return () => clearInterval(id);
+  }, [focused, tracker]);
+
   // Debug bridge: `force_bite` works while the line is in the air or the water.
   useEffect(() => {
     if (!lineOut) return;
@@ -86,10 +126,10 @@ export function HomeScreen() {
     });
   }, [lineOut, controller]);
 
-  const showToast = useCallback((text: string) => {
+  const showToast = useCallback((text: string, ms: number = TOAST_MS) => {
     setToast(text);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+    toastTimer.current = setTimeout(() => setToast(null), ms);
   }, []);
 
   const firstCatch = useGameStore((s) => s.catchesTotal === 0);
@@ -97,16 +137,22 @@ export function HomeScreen() {
   const onChoice = useCallback(
     (choice: CatchChoice) => {
       const store = useGameStore.getState();
-      if (!store.pendingCatch) return;
+      const caught = store.pendingCatch;
+      if (!caught) return;
+      // The tutorial catch is always kept and mounted: the first reward (spec §4).
+      const tutorial = store.catchesTotal === 0;
+      if (tutorial && choice !== 'keep') return;
       const reward = store.resolvePendingCatch(choice);
       if (!reward) {
         showToast(COPY.collectionFull);
         return;
       }
-      showToast(choice === 'keep' ? COPY.kept : choice === 'release' ? COPY.released(reward.xp) : COPY.sold(reward.coins));
+      const { mountedFirstTrophy } = tracker.onChoice(choice, reward, caught.fish, tutorial);
+      if (mountedFirstTrophy) showToast(COPY.mounted, FIRST_REWARD_TOAST_MS);
+      else showToast(choice === 'keep' ? COPY.kept : choice === 'release' ? COPY.released(reward.xp) : COPY.sold(reward.coins));
       controller.next();
     },
-    [controller, showToast],
+    [controller, showToast, tracker],
   );
 
   const onFightFrames = useCallback(
