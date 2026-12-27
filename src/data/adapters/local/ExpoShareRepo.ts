@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import * as Sharing from 'expo-sharing';
 import { Share } from 'react-native';
 import type { ShareRepo, ShareResult, ShareSurface } from '../../ShareRepo';
@@ -18,5 +19,9 @@ export class ExpoShareRepo implements ShareRepo {
   async shareText(text: string, _surface: ShareSurface): Promise<ShareResult> {
     const result = await Share.share({ message: text });
     return { completed: result.action === Share.sharedAction };
+  }
+
+  copyText(text: string, _surface: ShareSurface): Promise<boolean> {
+    return Clipboard.setStringAsync(text);
   }
 }

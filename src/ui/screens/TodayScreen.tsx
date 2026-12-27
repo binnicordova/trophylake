@@ -1,13 +1,15 @@
 import { router, useIsFocused } from 'expo-router';
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { SEASON_1 } from '../../config/season1';
+import { getRepos } from '../../data';
 import { toScenePalette } from '../../scene/palette';
 import { attemptsOn, useGameStore } from '../../state';
 import { TAB_BAR_HEIGHT } from '../components/TabBar';
 import { colors } from '../theme';
+import { dailyLine, shareDailyLine, type ShareLineMethod } from '../today/dailyLine';
 import { lakeFor, TODAY_COPY, todayView, type AttemptTile } from '../today/todayModel';
 import { useDayKey, useNow } from '../today/useToday';
 
@@ -26,7 +28,22 @@ export function TodayScreen() {
   const now = useNow(COUNTDOWN_MS, focused);
   const lake = lakeFor(day);
   const todaysLake = useGameStore((s) => s.todaysLake);
-  const view = useMemo(() => todayView(lake, attemptsOn({ todaysLake }, day).attempts, now), [lake, todaysLake, day, now]);
+  const attempts = useMemo(() => attemptsOn({ todaysLake }, day).attempts, [todaysLake, day]);
+  const view = useMemo(() => todayView(lake, attempts, now), [lake, attempts, now]);
+  const line = useMemo(() => dailyLine(lake, attempts), [lake, attempts]);
+  // "Copied ✓" belongs to the line that was copied. The Today tab stays mounted, so a new line
+  // (next attempt, next day) shows "Copy" again.
+  const [copiedLine, setCopiedLine] = useState<string | null>(null);
+  const copied = line !== null && copiedLine === line;
+
+  const shareLine = useCallback(
+    async (method: ShareLineMethod) => {
+      if (!line) return;
+      const done = await shareDailyLine(getRepos(), line, method, attempts.length);
+      if (done && method === 'copy') setCopiedLine(line);
+    },
+    [line, attempts.length],
+  );
 
   useEffect(() => {
     if (focused) useGameStore.getState().setScreen('today');
@@ -77,6 +94,22 @@ export function TodayScreen() {
           <View style={styles.best} testID="today-best">
             <Text style={styles.bestText}>{view.best.text}</Text>
             {view.best.percentile && <Text style={styles.small}>{view.best.percentile}</Text>}
+          </View>
+        )}
+
+        {line && (
+          <View style={styles.lineBox} testID="today-line">
+            <Text style={styles.lineText} selectable>
+              {line}
+            </Text>
+            <View style={styles.lineButtons}>
+              <Pressable style={[styles.lineButton, styles.shareButton]} onPress={() => void shareLine('sheet')} accessibilityRole="button" testID="today-line-share">
+                <Text style={styles.shareText}>{TODAY_COPY.lineShare}</Text>
+              </Pressable>
+              <Pressable style={[styles.lineButton, styles.copyButton]} onPress={() => void shareLine('copy')} accessibilityRole="button" testID="today-line-copy">
+                <Text style={styles.copyText}>{copied ? TODAY_COPY.lineCopied : TODAY_COPY.lineCopy}</Text>
+              </Pressable>
+            </View>
           </View>
         )}
 
@@ -164,6 +197,14 @@ const styles = StyleSheet.create({
   tileDetail: { fontSize: 12, color: colors.ink },
   best: { marginTop: 16 },
   bestText: { fontSize: 18, lineHeight: 22, fontWeight: '800', color: colors.ink },
+  lineBox: { marginTop: 16, padding: 12, borderRadius: 16, backgroundColor: colors.paperSunk, borderWidth: 1, borderColor: colors.line },
+  lineText: { fontSize: 14, lineHeight: 20, color: colors.ink },
+  lineButtons: { marginTop: 10, flexDirection: 'row', gap: 10 },
+  lineButton: { flex: 1, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  shareButton: { backgroundColor: colors.lake },
+  shareText: { fontSize: 16, fontWeight: '800', color: colors.paper },
+  copyButton: { backgroundColor: colors.paper, borderWidth: 2, borderColor: colors.lake },
+  copyText: { fontSize: 16, fontWeight: '800', color: colors.lake },
   cta: { marginTop: 20, height: 56, borderRadius: 28, backgroundColor: colors.ember, alignItems: 'center', justifyContent: 'center' },
   ctaText: { fontSize: 19, fontWeight: '800', color: colors.ink },
   done: { marginTop: 20, fontSize: 18, lineHeight: 22, fontWeight: '800', color: colors.ink, textAlign: 'center' },

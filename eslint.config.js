@@ -19,6 +19,7 @@ const VENDOR_SDKS = [
   'expo-file-system',
   'expo-file-system/*',
   'expo-sharing',
+  'expo-clipboard',
   'expo-updates',
   'expo-store-review',
   'expo-notifications',
