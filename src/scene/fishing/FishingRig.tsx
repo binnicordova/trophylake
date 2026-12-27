@@ -172,6 +172,8 @@ interface RigFrame {
   /** Debug: Hermes GC count and total GC time (s) at the last frame. */
   gcs: number;
   gcTime: number;
+  /** Frames since the last GC probe. */
+  gcProbe: number;
   fight: { times: number[]; ends: number[]; last: number; speciesId: string } | null;
 }
 
@@ -191,7 +193,10 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
   const { clock, gl, size } = three;
   const camera = three.camera as THREE.PerspectiveCamera;
   const prevPhase = runtime.state.phase;
-  if (perfMarks.on) {
+  // Debug GC probe: only after a slow frame (or every 60th), since the stats object it reads is
+  // itself per-frame garbage that brought the next GC closer.
+  if (perfMarks.on && (delta > 0.024 || ++frame.gcProbe >= 60)) {
+    frame.gcProbe = 0;
     const hs = (globalThis as { HermesInternal?: { getInstrumentedStats?: () => Record<string, number> } }).HermesInternal?.getInstrumentedStats?.();
     if (hs && hs.js_numGCs !== frame.gcs) {
       if (frame.gcs >= 0) markPerf(`gc:+${(hs.js_numGCs ?? 0) - frame.gcs}:${Math.round(((hs.js_gcTime ?? 0) - frame.gcTime) * 1000)}ms:heap${Math.round((hs.js_heapSize ?? 0) / 1e6)}MB`);
@@ -393,7 +398,7 @@ function frameRig({ three, delta, runtime, meshes, frame, fishGroup, fish, showi
 export function FishingRig({ runtime, fish, showing, onFightFrames }: FishingRigProps) {
   const meshes: RigMeshes = useMemo(() => createRigMeshes(), []);
   const fishGroup = useRef<THREE.Group>(null);
-  const frame = useRef<RigFrame>({ eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: RIG.fov, placed: false, lastAim: 0, rodAim: 0, splashAt: -10, warm: 0, programs: 0, gcs: -1, gcTime: 0, fight: null });
+  const frame = useRef<RigFrame>({ eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: RIG.fov, placed: false, lastAim: 0, rodAim: 0, splashAt: -10, warm: 0, programs: 0, gcs: -1, gcTime: 0, gcProbe: 0, fight: null });
   const onFightRef = useRef(onFightFrames);
 
   useEffect(() => {

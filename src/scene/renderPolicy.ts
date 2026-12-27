@@ -68,3 +68,33 @@ export function capFrame(rafMs: number, lastMs: number, fps: number = FPS_CAP, s
   if (elapsed < interval - slackMs) return null;
   return { lastMs: elapsed > 2 * interval ? rafMs : lastMs + interval, advanceS: rafMs / 1000 };
 }
+
+/** Frames in a row under the 30 fps floor that count as warmed up. */
+export const WARM_STREAK = 8;
+/** The cover never waits longer than this after the first frame (a slow phone still gets its lake). */
+export const WARM_MAX_MS = 2500;
+
+export interface WarmGate {
+  frames: number;
+  streak: number;
+  firstMs: number;
+  maxFrameMs: number;
+}
+
+export const newWarmGate = (): WarmGate => ({ frames: 0, streak: 0, firstMs: 0, maxFrameMs: 0 });
+
+/**
+ * One frame of the startup warm-up: `frameMs` is the time since the previous frame (0 on the first).
+ * True once the scene is warm: the first frames compile every shader program and upload the buffers
+ * (137–297 ms on the Samsung), so the cover stays up until `WARM_STREAK` frames in a row stay under
+ * `slowMs`, or `WARM_MAX_MS` has passed since the first frame.
+ */
+export function warmStep(g: WarmGate, nowMs: number, frameMs: number, slowMs: number): boolean {
+  if (g.frames === 0) g.firstMs = nowMs;
+  g.frames++;
+  if (g.frames > 1) {
+    g.maxFrameMs = Math.max(g.maxFrameMs, frameMs);
+    g.streak = frameMs < slowMs ? g.streak + 1 : 0;
+  }
+  return g.streak >= WARM_STREAK || nowMs - g.firstMs >= WARM_MAX_MS;
+}

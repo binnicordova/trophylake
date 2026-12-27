@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PixelRatio, StyleSheet, Text, View } from 'react-native';
-import { frameStats, markPerf, MAX_DPR, recentFrameTimes, summarizeFrameTimes, type FpsSummary } from '../../scene';
+import { frameStats, markPerf, MAX_DPR, recentFrameTimes, slowFrames, summarizeFrameTimes, type FpsSummary } from '../../scene';
 import { colors } from '../theme';
 
 const LOG_EVERY_MS = 10_000;
@@ -15,7 +15,11 @@ export function FpsHud() {
   const [summary, setSummary] = useState<FpsSummary | null>(null);
 
   useEffect(() => {
-    const poll = setInterval(() => setTick((t) => t + 1), 500);
+    const poll = setInterval(() => {
+      setTick((t) => t + 1);
+      // Every frame over the 30 fps floor, with its marks (debug): QA reads these from logcat.
+      if (slowFrames.length) console.log('TL_SLOW ' + JSON.stringify(slowFrames.splice(0)));
+    }, 500);
     const log = setInterval(() => {
       const t0 = performance.now();
       const s = summarizeFrameTimes(recentFrameTimes());

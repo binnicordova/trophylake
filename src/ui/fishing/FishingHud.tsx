@@ -6,7 +6,7 @@ import { markPerf } from '../../scene/frameStats';
 import { Animated, BackHandler, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import type { CatchChoice, CatchReward } from '../../config/economy';
-import type { Fish } from '../../game/fish';
+import { generateFish, type Fish } from '../../game/fish';
 import type { FishingController, HudSnapshot } from './FishingController';
 import { backTarget, COPY, fishDisplayName, formatLength, formatWeight, formatWeightKg, RARITY_CHIPS, rarityChipText, REEL_HEADER, type BackTarget } from './hudModel';
 import { colors } from '../theme';
@@ -19,8 +19,8 @@ export interface FishingHudProps {
   hud: HudSnapshot;
   /** The landed fish waiting on the result card (the store's pendingCatch). */
   pending: Fish | null;
-  /** Coins and XP each choice would give, for the button labels. */
-  rewardFor: (choice: CatchChoice) => CatchReward;
+  /** Coins and XP each choice would give for `fish`, for the button labels. */
+  rewardFor: (fish: Fish, choice: CatchChoice) => CatchReward;
   onChoice: (choice: CatchChoice) => void;
   /** A short message after a choice ("Sold for 120 coins."). */
   toast: string | null;
@@ -130,8 +130,11 @@ const ReelRing = memo(function ReelRing({ dash }: { dash: Animated.AnimatedInter
   );
 });
 
-/** Hold anywhere (or the 124 dp reel button) to reel; a ring around it shows % landed. */
-function ReelHud({ controller, hud, bottomInset }: { controller: FishingController; hud: HudSnapshot; bottomInset: number }) {
+/**
+ * Hold anywhere (or the 124 dp reel button) to reel; a ring around it shows % landed. Memoised on the
+ * few snapshot fields it shows, so a bite or a landed fish doesn't re-render it.
+ */
+const ReelHud = memo(function ReelHud({ controller, zone, fishPhase, fighting, bottomInset }: { controller: FishingController; zone: HudSnapshot['zone']; fishPhase: HudSnapshot['fishPhase']; fighting: boolean; bottomInset: number }) {
   const { width } = useWindowDimensions();
   const [holding, setHolding] = useState(false);
   const barW = Math.min(316, width - 32);
@@ -150,22 +153,36 @@ function ReelHud({ controller, hud, bottomInset }: { controller: FishingControll
       testID="reel-anywhere"
     >
       <View style={[styles.reelTop, { bottom: bottomInset + 200 }]} pointerEvents="none">
-        <Text style={[styles.runChip, hud.fishPhase === 'calm' && styles.hidden]}>{hud.fishPhase === 'warning' ? 'Here it comes…' : 'It’s running!'}</Text>
+        <Text style={[styles.runChip, fishPhase === 'calm' && styles.hidden]}>{fishPhase === 'warning' ? 'Here it comes…' : 'It’s running!'}</Text>
         <Text style={styles.reelHeader} testID="reel-header">
-          {REEL_HEADER[hud.zone]}
+          {REEL_HEADER[zone]}
         </Text>
-        <TensionBar width={barW} tension={controller.tension} zoneLo={controller.zoneLo} zoneHi={controller.zoneHi} zone={hud.zone} />
+        <TensionBar width={barW} tension={controller.tension} zoneLo={controller.zoneLo} zoneHi={controller.zoneHi} zone={zone} />
       </View>
       <View style={[styles.reelButtonWrap, { bottom: bottomInset + 28 }]} pointerEvents="none" testID="reel-button">
         <ReelRing dash={dash} />
-        <View style={[styles.reelButton, holding && hud.phase === 'fighting' && styles.reelButtonDown]}>
-          <Text style={styles.reelText}>{holding && hud.phase === 'fighting' ? 'REELING' : 'HOLD'}</Text>
+        <View style={[styles.reelButton, holding && fighting && styles.reelButtonDown]}>
+          <Text style={styles.reelText}>{holding && fighting ? 'REELING' : 'HOLD'}</Text>
           <Text style={styles.reelSub}>to reel</Text>
         </View>
       </View>
     </View>
   );
-}
+});
+
+const WaitingHint = memo(function WaitingHint({ controller, bottomInset }: { controller: FishingController; bottomInset: number }) {
+  return (
+    <View style={[styles.waiting, { bottom: bottomInset + 32 }]} pointerEvents="box-none">
+      <Text style={styles.hint}>{COPY.waiting}</Text>
+      <Pressable style={styles.smallButton} onPress={() => controller.reelIn()} testID="reel-in-button">
+        <Text style={styles.smallButtonText}>Reel in</Text>
+      </Pressable>
+    </View>
+  );
+});
+
+/** Shown in the hidden card before the first catch, so its fonts and layout are ready at startup. */
+const PLACEHOLDER_FISH: Fish = generateFish(1, 'bluegill');
 
 function ChoiceButton({ label, sub, color, ink, flex, onPress, testID, disabled = false }: { label: string; sub?: string; color: string; ink: string; flex: number; onPress: () => void; testID: string; disabled?: boolean }) {
   return (
@@ -183,14 +200,19 @@ function ChoiceButton({ label, sub, color, ink, flex, onPress, testID, disabled 
   );
 }
 
-function CatchResult({ fish, rewardFor, onChoice, firstCatch, bottomInset }: { fish: Fish; rewardFor: FishingHudProps['rewardFor']; onChoice: FishingHudProps['onChoice']; firstCatch: boolean; bottomInset: number }) {
+/**
+ * Always mounted (in a hidden layer between catches) and updated in place: mounting the whole card on
+ * the landed frame was a 42–44 ms commit on the Samsung, mostly layout and text measuring.
+ */
+const CatchResult = memo(function CatchResult({ fish, rewardFor, onChoice, firstCatch, bottomInset }: { fish: Fish; rewardFor: FishingHudProps['rewardFor']; onChoice: FishingHudProps['onChoice']; firstCatch: boolean; bottomInset: number }) {
   const chip = RARITY_CHIPS[fish.rarity];
   const len = formatLength(fish.lengthCm);
-  const release = rewardFor('release');
-  const sell = rewardFor('sell');
+  const release = rewardFor(fish, 'release');
+  const sell = rewardFor(fish, 'sell');
   // A double tap can't pay twice: the store's resolvePendingCatch is one-shot (synchronous), so a
   // second tap finds no pending catch. A refused Keep (collection full) leaves the card up.
   const choose = (c: CatchChoice) => onChoice(c);
+  useLayoutEffect(() => markPerf('commit:result'), [fish]);
   return (
     <View style={[styles.card, { marginBottom: bottomInset + 12 }]} testID="catch-result">
       {firstCatch && <Text style={styles.cardKicker}>{COPY.firstCatch}</Text>}
@@ -224,7 +246,7 @@ function CatchResult({ fish, rewardFor, onChoice, firstCatch, bottomInset }: { f
       </View>
     </View>
   );
-}
+});
 
 /**
  * A HUD layer that stays mounted and is only shown or hidden. Mounting the SVG bar or the capsule at
@@ -282,6 +304,9 @@ export function FishingHudConnected({ backEnabled, onBackOnCard, ...props }: Fis
 
 export function FishingHud({ controller, hud, pending, rewardFor, onChoice, toast, firstCatch, tutorialNext, bottomInset }: FishingHudProps) {
   const phase = pending ? null : hud.phase;
+  // The card keeps showing the last catch while hidden, so hiding it changes no text.
+  const [cardFish, setCardFish] = useState<Fish>(PLACEHOLDER_FISH);
+  if (pending && pending !== cardFish) setCardFish(pending);
   const message = phase === 'missed' ? COPY.missed : phase === 'escaped' ? COPY.escaped : toast;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
@@ -292,29 +317,24 @@ export function FishingHud({ controller, hud, pending, rewardFor, onChoice, toas
         <CastRing controller={controller} bottomInset={bottomInset} />
       </Layer>
       <Layer on={phase === 'waiting'}>
-        <View style={[styles.waiting, { bottom: bottomInset + 32 }]} pointerEvents="box-none">
-          <Text style={styles.hint}>{COPY.waiting}</Text>
-          <Pressable style={styles.smallButton} onPress={() => controller.reelIn()} testID="reel-in-button">
-            <Text style={styles.smallButtonText}>Reel in</Text>
-          </Pressable>
-        </View>
+        <WaitingHint controller={controller} bottomInset={bottomInset} />
       </Layer>
       <Layer on={phase === 'bite'}>
         <BiteCue controller={controller} bottomInset={bottomInset} />
       </Layer>
       <Layer on={phase === 'fighting'}>
-        <ReelHud controller={controller} hud={hud} bottomInset={bottomInset} />
+        <ReelHud controller={controller} zone={hud.zone} fishPhase={hud.fishPhase} fighting={hud.phase === 'fighting'} bottomInset={bottomInset} />
       </Layer>
       {message && (pending || phase === 'idle' || phase === 'missed' || phase === 'escaped') && (
         <View style={styles.toast} pointerEvents="none" testID="fishing-message">
           <Text style={styles.toastText}>{message}</Text>
         </View>
       )}
-      {pending && (
+      <Layer on={pending !== null}>
         <View style={styles.bottom} pointerEvents="box-none">
-          <CatchResult key={pending.seed} fish={pending} rewardFor={rewardFor} onChoice={onChoice} firstCatch={firstCatch} bottomInset={bottomInset} />
+          <CatchResult fish={cardFish} rewardFor={rewardFor} onChoice={onChoice} firstCatch={firstCatch} bottomInset={bottomInset} />
         </View>
-      )}
+      </Layer>
     </View>
   );
 }
