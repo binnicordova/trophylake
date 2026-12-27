@@ -6,5 +6,5 @@ export const useGameStore = createGameStore(getRepos().player, {
   onLoadError: (e) => getRepos().crash.recordError(e, { during: 'save_load' }),
 });
 
-export { createGameStore, initialSave, selectLevel, SAVE_KEY, SAVE_VERSION } from './gameStore';
-export type { CatchRecord, GameState, GameStore, GameStoreOptions, SaveData, ScreenName } from './gameStore';
+export { attemptsOn, createGameStore, initialSave, selectLevel, SAVE_KEY, SAVE_VERSION } from './gameStore';
+export type { CatchRecord, GameState, GameStore, GameStoreOptions, LakeMode, SaveData, ScreenName } from './gameStore';
