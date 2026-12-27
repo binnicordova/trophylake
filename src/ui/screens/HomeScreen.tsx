@@ -11,6 +11,7 @@ import { dateKeyUtc } from '../../game/rng';
 import { resetCountdown, todaysLakeGear, type TodaysLake } from '../../game/todaysLake';
 import { FishingRig, frameStats, LakeCanvas, LakeScene, markPerf, MAX_DPR, perfMarks, recentFrameTimes, resetFrameStats, toScenePalette, type FightFrameStats, type ScenePalette, type WarmInfo } from '../../scene';
 import { useGameStore } from '../../state';
+import { createCoverGate, type CoverGate } from '../components/coverGate';
 import { FpsHud } from '../components/FpsHud';
 import { TAB_BAR_HEIGHT } from '../components/TabBar';
 import { FishingController } from '../fishing/FishingController';
@@ -180,15 +181,27 @@ export function HomeScreen() {
 
   // The first frames compile every shader program (137–297 ms on the Samsung): they're drawn behind
   // the startup cover, and the fps stats start at the reveal (spec §9: never below 30 once visible).
+  // Only a warm-up the cover hid is wiped from the stats. A later one (a canvas_remount_on_resume
+  // remount), or a first one after the cover's timeout already lifted it, was seen and stays counted.
+  const coverUp = useRef(true);
+  const hapticsWarm = useRef(false);
   const onWarm = useCallback(
     (info: WarmInfo) => {
-      resetFrameStats();
-      warmHaptics();
+      const hidden = coverUp.current;
+      coverUp.current = false;
+      if (hidden) resetFrameStats();
+      if (!hapticsWarm.current) {
+        hapticsWarm.current = true;
+        warmHaptics();
+      }
       setWarm(true);
-      if (showDebug) console.log('TL_WARMUP ' + JSON.stringify(info));
+      if (showDebug) console.log('TL_WARMUP ' + JSON.stringify({ ...info, hidden }));
     },
     [showDebug],
   );
+  const onCoverLift = useCallback(() => {
+    coverUp.current = false;
+  }, []);
 
   const showToast = useCallback((text: string, ms: number = TOAST_MS) => {
     setToast(text);
@@ -308,7 +321,7 @@ export function HomeScreen() {
         </View>
       )}
 
-      <StartupCover warm={warm} color={palette.sky} />
+      <StartupCover warm={warm} color={palette.sky} onLift={onCoverLift} />
     </View>
   );
 }
@@ -322,18 +335,33 @@ function ConnectedRig({ controller, onFightFrames }: { controller: FishingContro
 
 /**
  * Covers the screen until the lake has drawn its warm-up frames (LakeCanvas `onWarm`), then fades
- * out on the native driver, so a JS-thread compile can't stutter the fade. Never more than 2.5 s.
+ * out on the native driver, so a JS-thread compile can't stutter the fade. The warm-up needs rendered
+ * frames, so a wall-clock timeout from mount (`COVER_MAX_MS`, 4 s) lifts it too: a GL view that
+ * never draws can't leave Home covered with taps blocked.
  */
-function StartupCover({ warm, color }: { warm: boolean; color: string }) {
+function StartupCover({ warm, color, onLift }: { warm: boolean; color: string; onLift: () => void }) {
   const [opacity] = useState(() => new Animated.Value(1));
+  const [lifted, setLifted] = useState(false);
   const [gone, setGone] = useState(false);
+  const gate = useRef<CoverGate | null>(null);
   useEffect(() => {
-    if (!warm) return;
+    const g = createCoverGate(() => {
+      onLift();
+      setLifted(true);
+    });
+    gate.current = g;
+    return () => g.dispose();
+  }, [onLift]);
+  useEffect(() => {
+    if (warm) gate.current?.warm();
+  }, [warm]);
+  useEffect(() => {
+    if (!lifted) return;
     Animated.timing(opacity, { toValue: 0, duration: COVER_FADE_MS, useNativeDriver: true }).start(() => setGone(true));
-  }, [warm, opacity]);
+  }, [lifted, opacity]);
   if (gone) return null;
   return (
-    <Animated.View style={[styles.cover, { backgroundColor: color, opacity }]} pointerEvents={warm ? 'none' : 'auto'} testID="startup-cover">
+    <Animated.View style={[styles.cover, { backgroundColor: color, opacity }]} pointerEvents={lifted ? 'none' : 'auto'} testID="startup-cover">
       <Text style={styles.title}>Trophy Lake</Text>
     </Animated.View>
   );
