@@ -12,12 +12,15 @@ jest.mock('expo-haptics', () => ({
 
 const UP = { dx: 0, dy: -200 };
 
-function setup(opts: { tutorial?: boolean; canCast?: () => boolean } = {}) {
+function setup(opts: { tutorial?: boolean; canCast?: () => boolean; landOk?: boolean } = {}) {
   const landed: Fish[] = [];
   const controller = new FishingController({
     context: () => ({ sessionSeed: 42, gear: gearStats({ rod: 0, reel: 0, line: 0, lure: 0, boat: 0 }), tutorial: opts.tutorial ?? false }),
     canCast: opts.canCast ?? (() => true),
-    onLanded: (fish) => landed.push(fish),
+    onLanded: (fish) => {
+      landed.push(fish);
+      return opts.landOk ?? true;
+    },
   });
   return { controller, landed };
 }
@@ -48,6 +51,31 @@ it('plays the tutorial cast through to a landed fish with no reel input', () => 
   expect(landed).toHaveLength(1);
   c.next();
   expect(c.state).toEqual({ phase: 'idle', castIndex: 1 });
+});
+
+it('starts each fight with fresh HUD values, not a full ring from the last landed fish', () => {
+  const { controller: c } = setup({ tutorial: true });
+  c.cast(UP);
+  run(c, () => c.state.phase === 'bite');
+  c.hook();
+  run(c, () => c.state.phase === 'landed', 25);
+  expect((c.progress as unknown as { __getValue(): number }).__getValue()).toBe(1);
+  c.next();
+  c.cast(UP);
+  run(c, () => c.state.phase === 'bite');
+  c.hook();
+  expect(c.state.phase).toBe('fighting');
+  expect((c.progress as unknown as { __getValue(): number }).__getValue()).toBeLessThan(0.05);
+});
+
+it('moves on instead of sitting on a landed fish the store refused', () => {
+  const { controller: c, landed } = setup({ tutorial: true, landOk: false });
+  c.cast(UP);
+  run(c, () => c.state.phase === 'bite');
+  c.hook();
+  run(c, () => c.state.phase !== 'fighting', 25);
+  expect(landed).toHaveLength(1);
+  expect(c.state.phase).toBe('idle');
 });
 
 it("won't cast while a catch waits on the result card, or for a stray tap", () => {

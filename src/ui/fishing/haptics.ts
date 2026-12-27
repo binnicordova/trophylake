@@ -3,6 +3,7 @@
 // The settings toggle (design screen 14) comes with the settings screen.
 import * as Haptics from 'expo-haptics';
 import type { FishingCue } from '../../game/fishing';
+import { markPerf } from '../../scene/frameStats';
 
 export type HapticKind = 'tick' | 'snapRisk';
 
@@ -41,6 +42,7 @@ export function playCueHaptic(cue: FishingCue) {
 }
 
 export function haptic(kind: HapticKind) {
+  markPerf(`haptic:${kind}`);
   if (kind === 'tick') quiet(Haptics.selectionAsync());
   else twice(Haptics.ImpactFeedbackStyle.Heavy, 110);
 }

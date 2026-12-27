@@ -84,7 +84,6 @@ export interface SetupFightOptions {
   profiles?: Readonly<Record<string, FightProfile>>;
 }
 
-
 /** Builds the fight for a hooked fish: its pull, its run schedule (seeded) and the zone. */
 export function setupFight(fish: FightFish, gear: ReelGear, options: SetupFightOptions = {}): FightSetup {
   const profile = fightProfileFor(fish.speciesId, options.profiles);
