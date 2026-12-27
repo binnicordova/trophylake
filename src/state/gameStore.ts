@@ -104,7 +104,10 @@ export interface OpenResult {
   returnBucket: ReturnBucket | null;
 }
 
-export type ScreenName = 'home' | 'debug' | (string & {});
+export type ScreenName = 'home' | 'today' | 'debug' | (string & {});
+
+/** What a cast on the lake counts as: free fishing with the player's gear, or a Today's Lake attempt. */
+export type LakeMode = 'free' | 'daily';
 
 /** The part of the state that is saved through PlayerRepo. */
 export interface SaveData {
@@ -124,6 +127,10 @@ export interface GameState extends SaveData {
   screen: ScreenName;
   /** Not saved. A debug override for the Today's Lake seed (`YYYYMMDD`); null means the real UTC date. */
   dateSeedOverride: DateKey | null;
+  /** Not saved. A cast on the lake is a Today's Lake attempt while this is 'daily'. */
+  lakeMode: LakeMode;
+  /** Not saved. A cast, bite, fight or result card is up: the tab bar hides (design §4). */
+  fishingBusy: boolean;
   hydrated: boolean;
 
   grantCoins(amount: number): void;
@@ -172,6 +179,8 @@ export interface GameState extends SaveData {
   settleOpenAttempt(at: number): FinishedAttempt | null;
   setScreen(screen: ScreenName): void;
   setDateSeedOverride(dateKey: DateKey | null): void;
+  setLakeMode(mode: LakeMode): void;
+  setFishingBusy(busy: boolean): void;
   resetSave(): void;
 }
 
@@ -326,6 +335,8 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
         ...initialSave(),
         screen: 'home',
         dateSeedOverride: null,
+        lakeMode: 'free',
+        fishingBusy: false,
         hydrated: false,
 
         grantCoins: (amount) => set((s) => ({ coins: s.coins + whole(amount) })),
@@ -426,6 +437,10 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
         settleOpenAttempt: (at) => (get().todaysLake.open ? get().finishDailyAttempt({ result: 'miss', weightTenthsLb: 0 }, at) : null),
         setScreen: (screen) => set({ screen }),
         setDateSeedOverride: (dateKey) => set({ dateSeedOverride: dateKey }),
+        setLakeMode: (lakeMode) => set({ lakeMode }),
+        setFishingBusy: (fishingBusy) => {
+          if (get().fishingBusy !== fishingBusy) set({ fishingBusy });
+        },
         resetSave: () => set(initialSave()),
       }),
       {
