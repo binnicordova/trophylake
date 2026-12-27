@@ -2,7 +2,7 @@ import { MemoryPlayerRepo } from '../data/adapters/stub/stubs';
 import { ECONOMY, resolveEconomy } from '../config/economy';
 import { createDebugBridge, parseDebugCommand } from '../debug/bridge';
 import { generateFish } from '../game/fish';
-import { createGameStore, initialSave, SAVE_KEY, SAVE_VERSION } from './gameStore';
+import { attemptsOn, createGameStore, initialSave, SAVE_KEY, SAVE_VERSION } from './gameStore';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -89,17 +89,33 @@ describe('game store', () => {
       await repo.save(SAVE_KEY, JSON.stringify({ state: { coins: 7, catchesTotal }, version: 3 }));
       const store = createGameStore(repo);
       await flush();
-      expect(store.getState().firstSession).toEqual({ firstOpenDay: null, lastOpenDay: null, tutorialStep: step, firstRewardAt: null });
+      expect(store.getState().firstSession).toEqual({
+        firstOpenDay: null,
+        lastOpenDay: null,
+        tutorialStep: step,
+        firstRewardAt: null,
+        fishingSessions: catchesTotal > 0 ? 1 : 0,
+        firstDailyAttemptAt: null,
+        completedAt: null,
+      });
     }
   });
 
   it('checks a saved firstSession and clamps the tutorial step', async () => {
     const repo = new MemoryPlayerRepo();
-    const firstSession = { firstOpenDay: '2026-12-26', lastOpenDay: '20261227', tutorialStep: 99, firstRewardAt: 'soon' };
+    const firstSession = { firstOpenDay: '2026-12-26', lastOpenDay: '20261227', tutorialStep: 99, firstRewardAt: 'soon', fishingSessions: 2.5, completedAt: 'yes' };
     await repo.save(SAVE_KEY, JSON.stringify({ state: { catchesTotal: 1, firstSession }, version: SAVE_VERSION }));
     const store = createGameStore(repo);
     await flush();
-    expect(store.getState().firstSession).toEqual({ firstOpenDay: null, lastOpenDay: '20261227', tutorialStep: 5, firstRewardAt: null });
+    expect(store.getState().firstSession).toEqual({
+      firstOpenDay: null,
+      lastOpenDay: '20261227',
+      tutorialStep: 5,
+      firstRewardAt: null,
+      fishingSessions: 2,
+      firstDailyAttemptAt: null,
+      completedAt: null,
+    });
   });
 
   it('records opens per UTC day and moves the tutorial forward in order only', () => {
@@ -334,6 +350,107 @@ describe('game store', () => {
     expect(store.getState().gear).toEqual({ rod: 2, reel: 0, line: 0, lure: 0, boat: 0 });
     store.getState().grantCoins(3);
     expect(store.getState().coins).toBe(10);
+  });
+});
+
+describe("game store: Today's Lake", () => {
+  const DAY = '20270118';
+  const catchOf = (tenths: number) => ({ result: 'catch' as const, weightTenthsLb: tenths });
+
+  it('spends one attempt per cast, 5 a day, and only one at a time', () => {
+    const store = createGameStore(new MemoryPlayerRepo());
+    const s = () => store.getState();
+    for (let i = 0; i < ECONOMY.todaysLakeAttempts; i++) {
+      expect(s().startDailyAttempt(DAY)).toBe(i);
+      expect(s().startDailyAttempt(DAY)).toBeNull(); // the cast is still out
+      expect(s().finishDailyAttempt(catchOf(10 + i), 1)?.index).toBe(i);
+    }
+    expect(s().startDailyAttempt(DAY)).toBeNull();
+    expect(s().finishDailyAttempt(catchOf(99), 1)).toBeNull();
+    expect(attemptsOn(s(), DAY).attempts.map((a) => a.weightTenthsLb)).toEqual([10, 11, 12, 13, 14]);
+    expect(s().startDailyAttempt('not-a-day')).toBeNull();
+  });
+
+  it('resets at UTC midnight: a new day starts with all 5 attempts', () => {
+    const store = createGameStore(new MemoryPlayerRepo());
+    const s = () => store.getState();
+    for (let i = 0; i < ECONOMY.todaysLakeAttempts; i++) {
+      s().startDailyAttempt(DAY);
+      s().finishDailyAttempt({ result: 'miss', weightTenthsLb: 0 }, 1);
+    }
+    expect(attemptsOn(s(), '20270119')).toEqual({ attempts: [], open: false });
+    expect(s().startDailyAttempt('20270119')).toBe(0);
+    expect(s().todaysLake.dateKey).toBe('20270119');
+  });
+
+  it('an attempt cast before midnight ends on the day it started', () => {
+    const store = createGameStore(new MemoryPlayerRepo());
+    store.getState().startDailyAttempt(DAY);
+    const done = store.getState().finishDailyAttempt(catchOf(42), 1);
+    expect(done).toMatchObject({ dateKey: DAY, index: 0, attempt: catchOf(42) });
+  });
+
+  it('records the first attempt for the first session, once', () => {
+    const store = createGameStore(new MemoryPlayerRepo());
+    store.getState().startDailyAttempt(DAY);
+    store.getState().finishDailyAttempt({ result: 'miss', weightTenthsLb: 7 }, 500);
+    store.getState().startDailyAttempt(DAY);
+    store.getState().finishDailyAttempt(catchOf(3), 900);
+    expect(store.getState().firstSession.firstDailyAttemptAt).toBe(500);
+    expect(store.getState().todaysLake.attempts[0]).toEqual({ result: 'miss', weightTenthsLb: 0 });
+  });
+
+  it('an attempt open when the app was killed survives the relaunch and settles as a miss', async () => {
+    const repo = new MemoryPlayerRepo();
+    const a = createGameStore(repo);
+    await flush();
+    a.getState().startDailyAttempt(DAY);
+    a.getState().finishDailyAttempt(catchOf(31), 1);
+    a.getState().startDailyAttempt(DAY);
+    await flush();
+
+    const b = createGameStore(repo);
+    await flush();
+    expect(b.getState().todaysLake).toEqual({ dateKey: DAY, attempts: [catchOf(31)], open: true });
+    expect(b.getState().settleOpenAttempt(2)).toMatchObject({ index: 1, attempt: { result: 'miss', weightTenthsLb: 0 } });
+    expect(b.getState().settleOpenAttempt(3)).toBeNull();
+    expect(b.getState().startDailyAttempt(DAY)).toBe(2);
+  });
+
+  it('checks a saved Today\'s Lake block', async () => {
+    const repo = new MemoryPlayerRepo();
+    const attempts = [catchOf(31.6), { result: 'jackpot', weightTenthsLb: 1 }, 'x', catchOf(12), catchOf(13), catchOf(14), catchOf(15), catchOf(16)];
+    await repo.save(SAVE_KEY, JSON.stringify({ state: { todaysLake: { dateKey: DAY, attempts, open: true } }, version: SAVE_VERSION }));
+    const store = createGameStore(repo);
+    await flush();
+    expect(store.getState().todaysLake).toEqual({
+      dateKey: DAY,
+      attempts: [catchOf(31), catchOf(12), catchOf(13), catchOf(14), catchOf(15)],
+      open: false, // 5 attempts used: nothing can be open
+    });
+
+    for (const broken of [null, 'today', { dateKey: '2027-01-18', attempts: [] }, { dateKey: DAY, attempts: 'none' }]) {
+      await repo.save(SAVE_KEY, JSON.stringify({ state: { todaysLake: broken }, version: 4 }));
+      const s = createGameStore(repo);
+      await flush();
+      expect(s.getState().todaysLake).toEqual(initialSave().todaysLake);
+    }
+  });
+
+  it('completes the first session once, only after all of spec §4', () => {
+    const store = createGameStore(new MemoryPlayerRepo());
+    const s = () => store.getState();
+    expect(s().completeFirstSession(1)).toBe(false);
+    for (let i = 0; i <= 5; i++) s().advanceTutorial(i);
+    s().claimFirstReward(1);
+    s().countFishingSession();
+    s().startDailyAttempt(DAY);
+    s().finishDailyAttempt({ result: 'miss', weightTenthsLb: 0 }, 2);
+    expect(s().completeFirstSession(3)).toBe(false); // one fishing session so far
+    expect(s().countFishingSession()).toBe(2);
+    expect(s().completeFirstSession(4)).toBe(true);
+    expect(s().completeFirstSession(5)).toBe(false);
+    expect(s().firstSession.completedAt).toBe(4);
   });
 });
 
