@@ -13,6 +13,7 @@ Add native modules only with `npx expo install <pkg>`, then add a row here. A mo
 | `expo-constants` | ~58.0.16 | yes | Included in Expo Go | App config at runtime |
 | `expo-status-bar` | ~58.0.6 | yes | Included in Expo Go | Status bar style |
 | `expo-sharing` | ~58.0.25 | yes | Included in Expo Go | The trophy card share sheet (`ShareRepo`) |
+| `expo-clipboard` | ~58.0.4 | yes | Included in Expo Go | Copy for the daily lake line (`ShareRepo.copyText`) |
 | `expo-updates` | ~58.0.25 | yes | Included in Expo Go (OTA is inactive there; `ExpoGoUpdatesRepo` reports `null`) | EAS Update in store builds (`UpdatesRepo`) |
 | `expo-gl` | ~58.0.4 | yes | Included in Expo Go | The WebGL context for the 3D scene (PR #6) |
 | `@react-native-async-storage/async-storage` | 2.2.0 | yes | Included in Expo Go | Local saves (`PlayerRepo`) |

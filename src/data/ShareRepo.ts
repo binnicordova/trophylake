@@ -11,4 +11,6 @@ export interface ShareRepo {
   shareImage(fileUri: string, surface: ShareSurface): Promise<ShareResult>;
   /** Shares plain text (the spoiler-free daily line). */
   shareText(text: string, surface: ShareSurface): Promise<ShareResult>;
+  /** Copies plain text to the clipboard (the daily line's Copy button). False if it failed. */
+  copyText(text: string, surface: ShareSurface): Promise<boolean>;
 }

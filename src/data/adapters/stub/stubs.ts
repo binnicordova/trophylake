@@ -20,7 +20,7 @@ export class MemoryPlayerRepo implements PlayerRepo {
 
 /** Records shares instead of opening a sheet, so Maestro flows never leave the app. */
 export class StubShareRepo implements ShareRepo {
-  readonly shared: { kind: 'image' | 'text'; payload: string; surface: ShareSurface }[] = [];
+  readonly shared: { kind: 'image' | 'text' | 'copy'; payload: string; surface: ShareSurface }[] = [];
 
   async isAvailable() {
     return true;
@@ -34,5 +34,10 @@ export class StubShareRepo implements ShareRepo {
   async shareText(text: string, surface: ShareSurface): Promise<ShareResult> {
     this.shared.push({ kind: 'text', payload: text, surface });
     return { completed: true };
+  }
+
+  async copyText(text: string, surface: ShareSurface): Promise<boolean> {
+    this.shared.push({ kind: 'copy', payload: text, surface });
+    return true;
   }
 }
