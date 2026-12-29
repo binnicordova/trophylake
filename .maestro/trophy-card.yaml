@@ -1,0 +1,90 @@
+# Trophy card share in Expo Go (spec §5, §11): land a second fish, make a trophy card, share the
+# Post 4:5 and the Story 9:16, then check share_started / share_completed in the analytics buffer.
+#
+# Repeatable run on the in-memory repos (the share is recorded, no sheet opens):
+#   EXPO_PUBLIC_REPOS=stub npx expo start --go
+#   adb -s <serial> reverse tcp:8081 tcp:8081
+#   maestro test .maestro/trophy-card.yaml --device <serial>
+# On the local repos the real view-shot capture runs and the Android share sheet opens; the flow
+# closes it with Back. Dev builds log `TL_CARD <format> <file>` for each capture.
+appId: host.exp.exponent
+env:
+  HOST: 127.0.0.1:8081
+---
+- stopApp
+- openLink: exp://${HOST}
+- extendedWaitUntil:
+    visible: 'Trophy Lake'
+    timeout: 120000 # a cold Expo Go start downloads the bundle
+# A fresh save starts with the tutorial: play the first session first (its first catch has no card).
+- runFlow:
+    when:
+      visible:
+        id: coach-1
+    file: first-session.yaml
+- openLink: exp://${HOST}/--/debug?cmd=auto_reel
+- back
+- extendedWaitUntil:
+    visible:
+      id: cast-ring
+    timeout: 15000
+- swipe:
+    start: 50%, 85%
+    end: 50%, 55%
+    duration: 300
+# Don't wait on a natural bite: the bridge bites while the line is out.
+- openLink: exp://${HOST}/--/debug?cmd=force_bite
+- back
+- repeat:
+    while:
+      notVisible:
+        id: result-make-card
+    times: 15
+    commands:
+      - tapOn:
+          id: hook-button
+          optional: true
+          retryTapIfNoChange: false
+- tapOn:
+    id: result-make-card
+- extendedWaitUntil:
+    visible:
+      id: trophy-card
+    timeout: 10000
+- assertVisible:
+    id: trophy-card-percentile # "Bigger than N% of fish in today's lake" (blank for the smallest fish)
+- assertNotVisible: '.*players.*'
+- takeScreenshot: trophy-card-4x5
+- tapOn:
+    id: card-share
+- runFlow:
+    when:
+      notVisible:
+        id: card-share # the Android share sheet is up (local repos)
+    commands:
+      - back
+- tapOn:
+    id: card-format-9x16
+- takeScreenshot: trophy-card-9x16
+- tapOn:
+    id: card-share
+- runFlow:
+    when:
+      notVisible:
+        id: card-share
+    commands:
+      - back
+- tapOn:
+    id: card-close
+- extendedWaitUntil:
+    visible:
+      id: result-keep # the catch is still pending on the way back
+    timeout: 10000
+- openLink: exp://${HOST}/--/debug
+- extendedWaitUntil:
+    visible:
+      id: debug-state
+    timeout: 10000
+- assertVisible: '.*share_started.*'
+- assertVisible: '.*share_completed.*'
+- back
