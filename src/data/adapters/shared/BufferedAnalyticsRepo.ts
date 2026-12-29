@@ -8,8 +8,8 @@ export const DAILY_EVENT_BUDGET = 40;
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /**
- * No Firebase project exists yet (spec §9), so events go to the console (in dev) and an on-device
- * buffer that the debug viewer shows. The Firebase adapter replaces this once a project exists.
+ * Events go to the console (in dev) and an on-device buffer that the debug viewer shows. This is
+ * all Expo Go gets; store builds wrap it in the Firebase adapter (adapters/firebase).
  */
 export class BufferedAnalyticsRepo implements AnalyticsRepo {
   private readonly buffer = new LogBuffer();

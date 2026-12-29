@@ -10,14 +10,17 @@ type ErrorUtilsLike = {
 
 let crashHandlerInstalled = false;
 
-/** Sends uncaught JS errors to CrashRepo, then on to React Native's own handler. */
+/**
+ * Sends uncaught JS errors to CrashRepo, then on to the previous handler. `uncaught` tells the
+ * Crashlytics adapter that the next handler in the chain (React Native Firebase's) reports it.
+ */
 function installCrashHandler() {
   const errorUtils = (globalThis as { ErrorUtils?: ErrorUtilsLike }).ErrorUtils;
   if (crashHandlerInstalled || !errorUtils) return;
   crashHandlerInstalled = true;
   const previous = errorUtils.getGlobalHandler();
   errorUtils.setGlobalHandler((error, isFatal) => {
-    getRepos().crash.recordError(error, { fatal: Boolean(isFatal) });
+    getRepos().crash.recordError(error, { fatal: Boolean(isFatal), uncaught: true });
     previous(error, isFatal);
   });
 }
