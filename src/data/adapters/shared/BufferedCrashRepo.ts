@@ -4,7 +4,7 @@ import { LogBuffer } from './LogBuffer';
 
 const BREADCRUMBS = 20;
 
-/** Console + on-device buffer until a Crashlytics adapter exists (spec §9). */
+/** Console + on-device buffer. Expo Go gets only this; store builds wrap it in FirebaseCrashRepo. */
 export class BufferedCrashRepo implements CrashRepo {
   private readonly buffer = new LogBuffer(100);
   private breadcrumbs: string[] = [];

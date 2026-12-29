@@ -48,3 +48,7 @@ dist-check/
 *service-account*.json
 google-play-*.json
 credentials.json
+
+# Firebase config: never committed (GOOGLE_SERVICES_JSON points at a copy outside the repo)
+google-services.json
+GoogleService-Info.plist
