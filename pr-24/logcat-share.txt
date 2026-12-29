@@ -1,0 +1,6 @@
+12-29 12:36:26.174 I/ReactNativeJS( 6977): '[analytics] share_started', { surface: 'trophy_card', format: '4x5', rarity: 'uncommon' }
+12-29 12:36:26.309 I/ReactNativeJS( 6977): TL_CARD 4x5 file:///data/user/0/host.exp.exponent/cache/ExperienceData/%2540anonymous%252Ftrophylake-e8cbd6d9-f724-4940-a494-78f9e5563634/ReactNative-snapshot-image4341348464626604260.png
+12-29 12:36:28.885 I/ReactNativeJS( 6977): '[analytics] share_completed', { surface: 'trophy_card', format: '4x5', rarity: 'uncommon' }
+12-29 12:36:33.523 I/ReactNativeJS( 6977): '[analytics] share_started', { surface: 'trophy_card', format: '9x16', rarity: 'uncommon' }
+12-29 12:36:33.667 I/ReactNativeJS( 6977): TL_CARD 9x16 file:///data/user/0/host.exp.exponent/cache/ExperienceData/%2540anonymous%252Ftrophylake-e8cbd6d9-f724-4940-a494-78f9e5563634/ReactNative-snapshot-image585168769500322395.png
+12-29 12:36:35.685 I/ReactNativeJS( 6977): '[analytics] share_completed', { surface: 'trophy_card', format: '9x16', rarity: 'uncommon' }

@@ -1,0 +1,8 @@
+card-4x5.png
+  pixelWidth: 1080
+  pixelHeight: 1350
+card-9x16.png
+  pixelWidth: 1080
+  pixelHeight: 1920
+{"file":"card-4x5.png","width":1080,"height":1350,"qr":"https://play.google.com/store/apps/details?id=com.binnicordova.trophylake&referrer=utm_source%3Dshare%26utm_medium%3Dtrophy_card"}
+{"file":"card-9x16.png","width":1080,"height":1920,"qr":"https://play.google.com/store/apps/details?id=com.binnicordova.trophylake&referrer=utm_source%3Dshare%26utm_medium%3Dtrophy_card"}
