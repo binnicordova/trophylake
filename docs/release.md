@@ -6,7 +6,7 @@ Trophy Lake is **OTA-first**: most changes reach players as EAS Updates without 
 - Channels: `preview` (internal APK builds, QA) and `production` (Google Play builds).
 - `runtimeVersion: { "policy": "fingerprint" }`: the runtime is a hash of the native project. An update only installs on binaries with the same fingerprint, so a JS update can never reach an older binary that lacks a native module it needs.
 - Android `versionCode` lives on EAS (`appVersionSource: remote`) and auto-increments on every production build. `expo.version` in `app.json` is the user-visible version name.
-- Signing: EAS-managed upload keystore (remote credentials). Google Play App Signing holds the app signing key.
+- Signing: Google Play App Signing holds the app signing key. v1.0.0 is a local (Plan B) build signed with our own upload key (`plugins/withReleaseSigning.js`); once the Expo sign-in exists, import that same keystore into EAS (`eas credentials -p android`) so EAS builds keep using it.
 - Free tier only: no paid EAS plan and no payment method. Cloud builds use the free queue.
 
 ## Decision rule: OTA update or new store build?
@@ -58,14 +58,21 @@ HOME=/Users/binnicordova NODE_USE_ENV_PROXY=1 eas build -p android --profile pro
 export NODE_USE_ENV_PROXY=1 ANDROID_HOME=/opt/homebrew/share/android-commandlinetools ANDROID_SDK_ROOT=/opt/homebrew/share/android-commandlinetools
 export JAVA_HOME=$(/usr/libexec/java_home -v 17) GRADLE_USER_HOME=<workspace>/gradle-home
 export GRADLE_OPTS="-Dhttps.proxyHost=192.168.49.1 -Dhttps.proxyPort=8000 -Dhttp.proxyHost=192.168.49.1 -Dhttp.proxyPort=8000 -Dhttp.nonProxyHosts=localhost|127.0.0.1 -Dorg.gradle.jvmargs=-Xmx4g"
-npm ci && npx expo prebuild --platform android --clean --no-install   # prebuild rewrites the android/ios scripts in package.json: don't commit that
+npm ci && TL_UPDATES_CHANNEL=production npx expo prebuild --platform android --clean --no-install   # prebuild rewrites the android/ios scripts in package.json: don't commit that
 cd android
 ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a   # quick release APK to smoke-test on the emulator
 ./gradlew :app:bundleRelease                                          # the AAB, all 4 ABIs: app/build/outputs/bundle/release/app-release.aab
 ```
 
-- **Signing:** the prebuild template signs `release` with the **debug key**. For Google Play, sign with the upload key from the release-prep notes (AIN-70 §6c, steps 5 and 6): the keystore lives outside the repo, and the passwords come from environment variables. Play App Signing holds the app signing key, so on the first upload keep "Use Google-generated key".
-- **OTA channel:** a local build has no channel header. Before building, set the manifest meta-data `expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY` to `{"expo-channel-name":"production"}`. Without it the binary never receives EAS Updates.
+- **Signing (`plugins/withReleaseSigning.js`):** the prebuild template signs `release` with the debug key. When the Gradle property `TL_UPLOAD_STORE_FILE` is set, the plugin signs it with the **upload key** instead. The keystore lives outside the repo (`/Users/binnicordova/Keys/trophylake/upload.p12`, backup under `~/Library/Application Support/AppBuilding/keys-backup/trophylake/`) and its password only in the login keychain (`trophylake-upload-keystore`). Play App Signing holds the app signing key, so on the first upload keep "Use Google-generated key".
+  ```sh
+  export KS_PW="$(security find-generic-password -s trophylake-upload-keystore -a upload -w /Users/binnicordova/Library/Keychains/login.keychain-db)"
+  export ORG_GRADLE_PROJECT_TL_UPLOAD_STORE_FILE=/Users/binnicordova/Keys/trophylake/upload.p12 \
+         ORG_GRADLE_PROJECT_TL_UPLOAD_STORE_PASSWORD="$KS_PW" ORG_GRADLE_PROJECT_TL_UPLOAD_KEY_PASSWORD="$KS_PW"
+  # ... build ..., then:
+  unset KS_PW ORG_GRADLE_PROJECT_TL_UPLOAD_STORE_PASSWORD ORG_GRADLE_PROJECT_TL_UPLOAD_KEY_PASSWORD
+  ```
+- **OTA channel (`plugins/withUpdatesChannel.js`):** a local build has no channel header unless you prebuild with `TL_UPDATES_CHANNEL=production npx expo prebuild --platform android --clean --no-install`. The plugin then sets the manifest meta-data `expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY` to `{"expo-channel-name":"production"}`, as EAS Build does. Without it the binary never receives EAS Updates. The variable is read at prebuild time, so it doesn't change the runtime fingerprint.
 - **versionCode:** a local build takes `android.versionCode` from `app.json`, while EAS uses its remote counter. After a local upload, run `eas build:version:set` past it.
 - **Check before uploading:**
   - `bundletool dump manifest --bundle app-release.aab`: package, versionCode, no `AD_ID`, the update URL and channel.
