@@ -28,6 +28,7 @@ Use `--error-if-in-review` on `listings push` once the app is live, so a push ca
 ## Rules
 
 - **Keep the listing true to the build you ship.** Before each store release, check every paragraph of `full_description.txt` against the release candidate. Delete any sentence whose feature didn't ship. "No ads" may appear only in the full description.
+  - v1.0.0: the cabin wall view, Photo mode, catch replay and the season pass moved to v1.0.1 (CEO scope trim, 2026-12-29), and v1.0.0 has no gear shop, so those sentences are out. Add them back in the release that ships them.
 - **Data safety must match the privacy policy** (`docs/privacy/index.html`, live at https://binnicordova.github.io/trophylake/privacy/). If one changes, change the other in the same PR, then run `gpc data-safety update`. The API can't read the form back (`gpc data-safety get` is unsupported), so this CSV is the record.
 - `data-safety.csv` declares, for v1.0.0 with Firebase Analytics, Crashlytics and expo-updates:
   - approximate location, app interactions, crash logs, diagnostics, and device or other IDs: collected, required;
