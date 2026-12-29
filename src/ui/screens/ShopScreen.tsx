@@ -1,0 +1,115 @@
+import { useIsFocused } from 'expo-router';
+import { useEffect, useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { resolveEconomy } from '../../config/economy';
+import { getRepos } from '../../data';
+import { useGameStore } from '../../state';
+import { TAB_BAR_HEIGHT } from '../components/TabBar';
+import { useFakeDoor } from '../offers/FakeDoorSheet';
+import { logStarterViewed, logSupportTapped, logSupportViewed, offerSession, SUPPORT_COPY, tapStarter } from '../offers/offers';
+import { StarterOfferCard } from '../offers/StarterOfferCard';
+import { useStarterOffer } from '../offers/useStarterOffer';
+import { gearButtonLabel, gearRows } from '../shop/shopModel';
+import { colors } from '../theme';
+
+const GEAR_NOTE = "Earned with coins only. Gear is evened out in Today's Lake.";
+
+// The Shop tab (design §4 screen 10): the Tackle Box Starter pinned at the top with the BEST VALUE
+// ribbon once `first_session_complete` has fired, coin-priced gear, then "Support us (coming soon)".
+// Both money buttons open the fake door (spec §6).
+export function ShopScreen() {
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const coins = useGameStore((s) => s.coins);
+  const gear = useGameStore((s) => s.gear);
+  const starter = useStarterOffer();
+  const fakeDoor = useFakeDoor();
+  const rows = useMemo(() => gearRows(gear, coins, resolveEconomy()), [gear, coins]);
+  const showStarter = starter.phase !== 'hidden' && starter.priceLabel !== null;
+
+  useEffect(() => {
+    if (focused) useGameStore.getState().setScreen('shop');
+  }, [focused]);
+
+  // Views are logged once per app session per card (the 40 events a day budget).
+  useEffect(() => {
+    if (!focused) return;
+    const { analytics } = getRepos();
+    if (showStarter && offerSession.claim('starter_viewed:shop')) logStarterViewed(analytics, 'shop', starter.variant, starter.hoursLeft);
+    if (offerSession.claim('support_viewed:shop')) logSupportViewed(analytics);
+  }, [focused, showStarter, starter.variant, starter.hoursLeft]);
+
+  const onGetStarter = async () => {
+    const outcome = await tapStarter(getRepos(), 'shop', starter.variant);
+    if (outcome?.status === 'fake_door') fakeDoor.open('starter_v1', 'shop');
+  };
+  const onSupport = () => {
+    logSupportTapped(getRepos().analytics);
+    fakeDoor.open('support_us', 'shop');
+  };
+
+  return (
+    <View style={styles.root}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 16, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }]} testID="shop-screen">
+        <View style={styles.header}>
+          <Text style={styles.h1}>Shop</Text>
+          <Text style={styles.coins} testID="shop-coins">
+            🪙 {coins} coins
+          </Text>
+        </View>
+
+        {showStarter && <StarterOfferCard priceLabel={starter.priceLabel ?? ''} hoursLeft={starter.hoursLeft} ribbon onGet={() => void onGetStarter()} />}
+
+        <Text style={styles.h2}>Gear</Text>
+        <Text style={styles.note}>{GEAR_NOTE}</Text>
+        {rows.map((row) => (
+          <View key={row.slot} style={styles.gearRow} testID={`gear-${row.slot}`}>
+            <View style={styles.gearText}>
+              <Text style={styles.gearName}>
+                {row.name} · Tier {row.tier} of {row.tiers}
+              </Text>
+              <Text style={styles.gearEffect}>{row.effect}</Text>
+            </View>
+            <Pressable
+              onPress={() => useGameStore.getState().buyGear(row.slot)}
+              disabled={!row.affordable}
+              style={[styles.buy, !row.affordable && styles.dim]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !row.affordable }}
+              testID={`gear-buy-${row.slot}`}
+            >
+              <Text style={styles.buyText}>{gearButtonLabel(row)}</Text>
+            </Pressable>
+          </View>
+        ))}
+
+        <Pressable style={styles.support} onPress={onSupport} accessibilityRole="button" testID="support-offer">
+          <Text style={styles.supportTitle}>{SUPPORT_COPY.title}</Text>
+          <Text style={styles.supportBody}>{SUPPORT_COPY.body}</Text>
+        </Pressable>
+      </ScrollView>
+      {fakeDoor.element}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.paper },
+  content: { paddingHorizontal: 16 },
+  header: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  h1: { fontSize: 28, fontWeight: '800', color: colors.ink },
+  coins: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  h2: { marginTop: 24, fontSize: 22, fontWeight: '800', color: colors.ink },
+  note: { marginTop: 2, marginBottom: 8, fontSize: 14, color: colors.inkMuted },
+  gearRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  gearText: { flex: 1, paddingRight: 12 },
+  gearName: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  gearEffect: { marginTop: 2, fontSize: 14, color: colors.inkMuted },
+  buy: { minHeight: 48, minWidth: 112, paddingHorizontal: 14, borderRadius: 24, backgroundColor: colors.coin, alignItems: 'center', justifyContent: 'center' },
+  buyText: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  dim: { opacity: 0.45 },
+  support: { marginTop: 24, padding: 16, borderRadius: 18, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.line, backgroundColor: colors.paperSunk },
+  supportTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  supportBody: { marginTop: 4, fontSize: 14, lineHeight: 19, color: colors.inkMuted },
+});

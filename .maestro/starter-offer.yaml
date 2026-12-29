@@ -1,0 +1,125 @@
+# Tackle Box Starter fake door in Expo Go (spec §6, §7, §11): once first_session_complete has fired,
+# the starter sits at the top of the Shop with the BEST VALUE ribbon and the 72 h chip. "Get it" opens
+# the "Thanks!" sheet (nothing charged, no payment form, nothing granted), and so does
+# "Support us (coming soon)". Then a second catch's trophy card shows the starter under the card.
+# The debug viewer must show starter_offer_viewed, starter_offer_tapped, fake_door_response,
+# offer_viewed and offer_tapped.
+#
+# Repeatable run on the in-memory repos:
+#   EXPO_PUBLIC_REPOS=stub npx expo start --go
+#   adb -s <serial> reverse tcp:8081 tcp:8081
+#   maestro test .maestro/starter-offer.yaml --device <serial>
+# `first_session_done` (debug bridge) stands in for the 2 fishing sessions and the Today's Lake
+# attempt spec §4 needs.
+appId: host.exp.exponent
+env:
+  HOST: 127.0.0.1:8081
+---
+- stopApp
+- openLink: exp://${HOST}
+- extendedWaitUntil:
+    visible: 'Trophy Lake'
+    timeout: 120000 # a cold Expo Go start downloads the bundle
+- runFlow:
+    when:
+      visible:
+        id: coach-1
+    file: first-session.yaml
+- openLink: exp://${HOST}/--/debug?cmd=first_session_done
+- extendedWaitUntil:
+    visible: '.*"ok":true.*'
+    timeout: 10000
+- back
+
+# Shop: the starter pinned at the top.
+- tapOn:
+    id: tab-shop
+- extendedWaitUntil:
+    visible:
+      id: starter-offer
+    timeout: 10000
+- assertVisible: 'BEST VALUE'
+- assertVisible: 'Starter offer · \d+h left'
+- assertVisible: 'Looks only · same stats'
+- takeScreenshot: starter-offer-shop
+- tapOn:
+    id: starter-get
+- extendedWaitUntil:
+    visible:
+      id: fake-door-sheet
+    timeout: 5000
+- assertVisible: 'Thanks!'
+- assertVisible: "Purchases aren't open yet; we're finishing them. Want a heads-up when they are?"
+- takeScreenshot: starter-offer-sheet
+- tapOn:
+    id: fake-door-notify
+- assertVisible:
+    id: fake-door-toast # "Thanks! We'll give you a heads-up right here."
+- scrollUntilVisible:
+    element:
+      id: support-offer
+    direction: DOWN
+- tapOn:
+    id: support-offer
+- extendedWaitUntil:
+    visible:
+      id: fake-door-sheet
+    timeout: 5000
+- tapOn:
+    id: fake-door-not-now
+- assertNotVisible:
+    id: fake-door-sheet
+
+# Trophy card: a second catch's card shows the starter under it (once per app session).
+- tapOn:
+    id: tab-lake
+- openLink: exp://${HOST}/--/debug?cmd=auto_reel
+- back
+- extendedWaitUntil:
+    visible:
+      id: cast-ring
+    timeout: 15000
+- swipe:
+    start: 50%, 85%
+    end: 50%, 55%
+    duration: 300
+- openLink: exp://${HOST}/--/debug?cmd=force_bite
+- back
+- repeat:
+    while:
+      notVisible:
+        id: result-make-card
+    times: 15
+    commands:
+      - tapOn:
+          id: hook-button
+          optional: true
+          retryTapIfNoChange: false
+- tapOn:
+    id: result-make-card
+- scrollUntilVisible:
+    element:
+      id: starter-offer
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: starter-offer-trophy-card
+- tapOn:
+    id: starter-not-now
+- assertNotVisible:
+    id: starter-offer
+- tapOn:
+    id: card-close
+
+- openLink: exp://${HOST}/--/debug
+- extendedWaitUntil:
+    visible:
+      id: debug-state
+    timeout: 10000
+- assertVisible: '.*starter_offer_viewed.*"surface":"shop".*'
+- assertVisible: '.*starter_offer_viewed.*"surface":"trophy_card".*'
+- assertVisible: '.*starter_offer_tapped.*'
+- assertVisible: '.*fake_door_response.*"response":"notify".*'
+- assertVisible: '.*fake_door_response.*"offer":"support_us".*'
+- assertVisible: '.* offer_viewed .*support_us.*'
+- assertVisible: '.* offer_tapped .*support_us.*'
+- back
