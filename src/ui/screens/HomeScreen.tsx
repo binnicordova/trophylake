@@ -1,6 +1,6 @@
 import { Link, useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Animated, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { catchReward, gearStats, resolveEconomy, type CatchChoice } from '../../config/economy';
 import { SEASON_1 } from '../../config/season1';
@@ -9,12 +9,14 @@ import { debugBridge } from '../../debug';
 import type { FishingCue, FishingState } from '../../game/fishing';
 import { dateKeyUtc } from '../../game/rng';
 import { resetCountdown, todaysLakeGear, type TodaysLake } from '../../game/todaysLake';
-import { FishingRig, frameStats, LakeCanvas, LakeScene, markPerf, MAX_DPR, perfMarks, recentFrameTimes, toScenePalette, type FightFrameStats, type ScenePalette } from '../../scene';
+import { FishingRig, frameStats, LakeCanvas, LakeScene, markPerf, MAX_DPR, perfMarks, recentFrameTimes, resetFrameStats, toScenePalette, type FightFrameStats, type ScenePalette, type WarmInfo } from '../../scene';
 import { useGameStore } from '../../state';
+import { createCoverGate, type CoverGate } from '../components/coverGate';
 import { FpsHud } from '../components/FpsHud';
 import { TAB_BAR_HEIGHT } from '../components/TabBar';
 import { FishingController } from '../fishing/FishingController';
 import { FishingHudConnected } from '../fishing/FishingHud';
+import { warmHaptics } from '../fishing/haptics';
 import { COPY } from '../fishing/hudModel';
 import { SessionTracker } from '../session/SessionTracker';
 import { colors } from '../theme';
@@ -27,6 +29,8 @@ const ECONOMY_ATTEMPTS = resolveEconomy().todaysLakeAttempts;
 const FIRST_REWARD_TOAST_MS = 4000;
 /** How often to try the once-per-launch `perf_sample` (it needs ~10 s of rendered frames). */
 const PERF_SAMPLE_MS = 30_000;
+/** The startup cover fades out over this, natively driven, once the lake has warmed up. */
+const COVER_FADE_MS = 220;
 /** When the JS bundle loaded: the in-app clock for the first-session timings (spec §4). */
 const OPENED_AT = Date.now();
 
@@ -100,18 +104,16 @@ export function HomeScreen() {
       },
     });
   });
-  // Narrow subscriptions: the screen (and the canvas under it) re-renders only when the hooked fish
-  // changes or the dock goes idle / busy, not on every phase, zone or run change. The HUD subscribes itself.
-  const hudFish = useSyncExternalStore(controller.subscribe, () => controller.snapshot().fish);
+  // Narrow subscription: the screen re-renders only when the dock goes idle / busy (the tab bar and
+  // the title follow it), not on a bite, a hook or any phase, zone or run change. The HUD and the rig
+  // (ConnectedRig) subscribe themselves: a screen re-render on the bite was a 35–53 ms frame.
   const idle = useSyncExternalStore(controller.subscribe, () => controller.snapshot().phase === 'idle');
-  const lineOut = useSyncExternalStore(controller.subscribe, () => {
-    const p = controller.snapshot().phase;
-    return p === 'casting' || p === 'waiting';
-  });
+  const [warm, setWarm] = useState(false);
 
-  useEffect(() => {
-    perfMarks.on = showDebug; // debug-only marks that explain slow fight frames
+  useLayoutEffect(() => {
+    perfMarks.on = showDebug; // debug-only marks that explain slow frames (the canvas's first frame comes later)
   }, [showDebug]);
+  useLayoutEffect(() => markPerf('commit:home'));
 
   useEffect(() => {
     if (focused) useGameStore.getState().setScreen('home');
@@ -155,13 +157,51 @@ export function HomeScreen() {
     return () => clearInterval(id);
   }, [focused, tracker]);
 
-  // Debug bridge: `force_bite` works while the line is in the air or the water.
+  // Debug bridge: `force_bite` works while the line is in the air or the water. Followed outside React
+  // state, so the screen doesn't re-render on a cast or a bite just for a debug command.
   useEffect(() => {
-    if (!lineOut) return;
-    return debugBridge.onForceBite(() => {
-      controller.forceBite();
-    });
-  }, [lineOut, controller]);
+    if (!showDebug) return;
+    let off: (() => void) | null = null;
+    const sync = () => {
+      const p = controller.snapshot().phase;
+      const lineOut = p === 'casting' || p === 'waiting';
+      if (lineOut && !off) off = debugBridge.onForceBite(() => controller.forceBite());
+      else if (!lineOut && off) {
+        off();
+        off = null;
+      }
+    };
+    sync();
+    const unsub = controller.subscribe(sync);
+    return () => {
+      unsub();
+      off?.();
+    };
+  }, [showDebug, controller]);
+
+  // The first frames compile every shader program (137–297 ms on the Samsung): they're drawn behind
+  // the startup cover, and the fps stats start at the reveal (spec §9: never below 30 once visible).
+  // Only a warm-up the cover hid is wiped from the stats. A later one (a canvas_remount_on_resume
+  // remount), or a first one after the cover's timeout already lifted it, was seen and stays counted.
+  const coverUp = useRef(true);
+  const hapticsWarm = useRef(false);
+  const onWarm = useCallback(
+    (info: WarmInfo) => {
+      const hidden = coverUp.current;
+      coverUp.current = false;
+      if (hidden) resetFrameStats();
+      if (!hapticsWarm.current) {
+        hapticsWarm.current = true;
+        warmHaptics();
+      }
+      setWarm(true);
+      if (showDebug) console.log('TL_WARMUP ' + JSON.stringify({ ...info, hidden }));
+    },
+    [showDebug],
+  );
+  const onCoverLift = useCallback(() => {
+    coverUp.current = false;
+  }, []);
 
   const showToast = useCallback((text: string, ms: number = TOAST_MS) => {
     setToast(text);
@@ -170,7 +210,6 @@ export function HomeScreen() {
   }, []);
 
   const firstCatch = useGameStore((s) => s.catchesTotal === 0);
-  const rewardFor = useCallback((choice: CatchChoice) => (pending ? catchReward(pending, choice) : { coins: 0, xp: 0 }), [pending]);
   const onChoice = useCallback(
     (choice: CatchChoice) => {
       const store = useGameStore.getState();
@@ -199,7 +238,6 @@ export function HomeScreen() {
     [showDebug],
   );
 
-  const rigFish = pending ?? hudFish;
   const fishing = !idle || pending !== null;
 
   // The tab bar hides during a cast, bite, fight or result card (design §4).
@@ -217,8 +255,8 @@ export function HomeScreen() {
   // put when the bar hides mid-cast.
   const hudBottom = insets.bottom + (hydrated && !tutorialNext ? TAB_BAR_HEIGHT : 0);
 
-  const showing = pending !== null;
-  // The canvas subtree only changes with these; coin, toast and HUD updates don't touch the R3F tree.
+  // The canvas subtree only changes with these; coin, toast, catch and HUD updates don't touch it here
+  // (the rig follows the fish and the catch itself).
   const scene = useMemo(
     () => (
       <LakeCanvas
@@ -228,12 +266,13 @@ export function HomeScreen() {
         onResume={({ remounted }) => {
           if (showDebug) console.log('TL_RESUME ' + JSON.stringify({ remounted, frames: frameStats.framesTotal }));
         }}
+        onWarm={onWarm}
       >
         <LakeScene palette={palette} orbit={false} />
-        <FishingRig runtime={controller} fish={rigFish} showing={showing} onFightFrames={showDebug ? onFightFrames : undefined} />
+        <ConnectedRig controller={controller} onFightFrames={showDebug ? onFightFrames : undefined} />
       </LakeCanvas>
     ),
-    [palette, focused, showDebug, controller, rigFish, showing, onFightFrames],
+    [palette, focused, showDebug, controller, onFightFrames, onWarm],
   );
 
   return (
@@ -265,7 +304,7 @@ export function HomeScreen() {
         onBackOnCard={() => showToast(firstCatch ? COPY.backOnFirstCard : COPY.backOnCard)}
         controller={controller}
         pending={pending}
-        rewardFor={rewardFor}
+        rewardFor={catchReward}
         onChoice={onChoice}
         toast={toast}
         firstCatch={firstCatch}
@@ -281,7 +320,50 @@ export function HomeScreen() {
           </Link>
         </View>
       )}
+
+      <StartupCover warm={warm} color={palette.sky} onLift={onCoverLift} />
     </View>
+  );
+}
+
+/** The rig, subscribed itself to the hooked fish and the waiting catch: a bite re-renders only the R3F tree. */
+function ConnectedRig({ controller, onFightFrames }: { controller: FishingController; onFightFrames?: (stats: FightFrameStats) => void }) {
+  const hudFish = useSyncExternalStore(controller.subscribe, () => controller.snapshot().fish);
+  const pending = useGameStore((s) => s.pendingCatch?.fish ?? null);
+  return <FishingRig runtime={controller} fish={pending ?? hudFish} showing={pending !== null} onFightFrames={onFightFrames} />;
+}
+
+/**
+ * Covers the screen until the lake has drawn its warm-up frames (LakeCanvas `onWarm`), then fades
+ * out on the native driver, so a JS-thread compile can't stutter the fade. The warm-up needs rendered
+ * frames, so a wall-clock timeout from mount (`COVER_MAX_MS`, 4 s) lifts it too: a GL view that
+ * never draws can't leave Home covered with taps blocked.
+ */
+function StartupCover({ warm, color, onLift }: { warm: boolean; color: string; onLift: () => void }) {
+  const [opacity] = useState(() => new Animated.Value(1));
+  const [lifted, setLifted] = useState(false);
+  const [gone, setGone] = useState(false);
+  const gate = useRef<CoverGate | null>(null);
+  useEffect(() => {
+    const g = createCoverGate(() => {
+      onLift();
+      setLifted(true);
+    });
+    gate.current = g;
+    return () => g.dispose();
+  }, [onLift]);
+  useEffect(() => {
+    if (warm) gate.current?.warm();
+  }, [warm]);
+  useEffect(() => {
+    if (!lifted) return;
+    Animated.timing(opacity, { toValue: 0, duration: COVER_FADE_MS, useNativeDriver: true }).start(() => setGone(true));
+  }, [lifted, opacity]);
+  if (gone) return null;
+  return (
+    <Animated.View style={[styles.cover, { backgroundColor: color, opacity }]} pointerEvents={lifted ? 'none' : 'auto'} testID="startup-cover">
+      <Text style={styles.title}>Trophy Lake</Text>
+    </Animated.View>
   );
 }
 
@@ -297,4 +379,5 @@ const styles = StyleSheet.create({
   freeText: { fontSize: 14, fontWeight: '800', color: colors.lake, textDecorationLine: 'underline' },
   debugWrap: { position: 'absolute', left: 8, maxWidth: 230 },
   debug: { marginTop: 4, fontSize: 14, textDecorationLine: 'underline' },
+  cover: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
 });

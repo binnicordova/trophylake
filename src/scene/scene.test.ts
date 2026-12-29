@@ -1,9 +1,9 @@
 import { SEASON_1 } from '../config/season1';
 import { createRng } from '../game/rng';
-import { markPaused, recentFrameTimes, recordFrame, summarizeFrameTimes } from './frameStats';
+import { markPaused, markPerf, marksNear, perfMarks, recentFrameTimes, recordFrame, resetFrameStats, slowFrames, summarizeFrameTimes } from './frameStats';
 import { buildIslandLayout, DOCK, GRID, HOME_PROP_COUNT, tileHeightAt } from './islandLayout';
 import { PALETTE_ROLES, toScenePalette } from './palette';
-import { canvasBox, canvasScale, capFrame, remountOnResume, shouldRender } from './renderPolicy';
+import { canvasBox, canvasScale, capFrame, newWarmGate, remountOnResume, shouldRender, WARM_MAX_MS, WARM_STREAK, warmStep } from './renderPolicy';
 
 describe('palette', () => {
   it('maps the 8 season colours to scene roles in order', () => {
@@ -164,5 +164,57 @@ describe('frame stats', () => {
     recordFrame(60_016);
     const recent = recentFrameTimes();
     expect(Math.max(...recent)).toBeLessThan(20);
+  });
+});
+
+describe('startup warm-up', () => {
+  it('waits for a streak of frames under the floor after the compile frame', () => {
+    const g = newWarmGate();
+    let t = 0;
+    expect(warmStep(g, t, 0, 34)).toBe(false); // first frame: compiles
+    t += 200;
+    expect(warmStep(g, t, 200, 34)).toBe(false); // the compile shows up as the 2nd frame's time
+    for (let i = 0; i < WARM_STREAK - 1; i++) {
+      t += 16;
+      expect(warmStep(g, t, 16, 34)).toBe(false);
+    }
+    t += 16;
+    expect(warmStep(g, t, 16, 34)).toBe(true);
+    expect(g.maxFrameMs).toBe(200);
+  });
+
+  it('restarts the streak on a slow frame and gives up waiting after WARM_MAX_MS', () => {
+    const g = newWarmGate();
+    warmStep(g, 0, 0, 34);
+    for (let i = 0; i < WARM_STREAK - 1; i++) warmStep(g, 16 * (i + 1), 16, 34);
+    expect(warmStep(g, 200, 60, 34)).toBe(false);
+    expect(g.streak).toBe(0);
+    expect(warmStep(g, WARM_MAX_MS, 60, 34)).toBe(true);
+  });
+
+  it('resets the stats at the reveal so hidden frames are not counted', () => {
+    recordFrame(1000);
+    recordFrame(1300);
+    resetFrameStats();
+    expect(recentFrameTimes()).toEqual([]);
+    expect(slowFrames).toEqual([]);
+    recordFrame(2000);
+    recordFrame(2016);
+    expect(recentFrameTimes()).toEqual([16]);
+  });
+});
+
+describe('perf marks', () => {
+  afterEach(() => {
+    perfMarks.on = false;
+    perfMarks.list.length = 0;
+  });
+
+  it('labels each mark with its time from the start of the slow frame', () => {
+    perfMarks.on = true;
+    const now = performance.now();
+    markPerf('cue:landed');
+    expect(marksNear(now + 40, 40)).toEqual([expect.stringMatching(/^cue:landed@-?\d+$/)]);
+    expect(marksNear(now - 100, 10)).toEqual([]);
   });
 });

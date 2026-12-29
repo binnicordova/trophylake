@@ -2,6 +2,7 @@
 // is in Expo Go. Every call is fire-and-forget: a device without a vibrator just does nothing.
 // The settings toggle (design screen 14) comes with the settings screen.
 import * as Haptics from 'expo-haptics';
+import { Platform } from 'react-native';
 import type { FishingCue } from '../../game/fishing';
 import { markPerf } from '../../scene/frameStats';
 
@@ -45,4 +46,13 @@ export function haptic(kind: HapticKind) {
   markPerf(`haptic:${kind}`);
   if (kind === 'tick') quiet(Haptics.selectionAsync());
   else twice(Haptics.ImpactFeedbackStyle.Heavy, 110);
+}
+
+/**
+ * Runs the haptics module's native call path once, without a buzz, behind the startup cover, so the
+ * first real haptic of a session (the bite, a strain tick) doesn't pay the first-call cost on a
+ * frame. Android only: `no-haptics` is an Android feedback constant, and iOS has no such cost here.
+ */
+export function warmHaptics() {
+  if (Platform.OS === 'android') quiet(Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.No_Haptics));
 }

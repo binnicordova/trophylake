@@ -31,7 +31,9 @@ export class BufferedAnalyticsRepo implements AnalyticsRepo {
     this.eventsToday += 1;
     this.buffer.push({ at, name, params });
     if (this.options.console) {
-      console.log(`[analytics] ${name}`, params ?? {});
+      // One string, not an object: dev logging pretty-formats object arguments on the JS thread,
+      // which made each event a slow frame (perf_sample: 34 ms on the Samsung).
+      console.log(`[analytics] ${name} ${JSON.stringify(params ?? {})}`);
       if (this.eventsToday === DAILY_EVENT_BUDGET + 1) {
         console.warn(`[analytics] more than ${DAILY_EVENT_BUDGET} events today (spec §7 budget)`);
       }
