@@ -1,5 +1,6 @@
 // The repository container. Everything outside src/data talks to these interfaces only; the
-// implementations behind them are Local (Expo Go default), Stub (Jest, Maestro) and, later, Firebase.
+// implementations behind them are Local (Expo Go default), Stub (Jest, Maestro) and Firebase
+// (analytics and crash reports in store and development builds, see adapters/firebase).
 import type { AnalyticsRepo } from './AnalyticsRepo';
 import type { AuthRepo } from './AuthRepo';
 import type { CommerceRepo } from './CommerceRepo';
@@ -39,7 +40,15 @@ export interface Repos {
 /** Wires the repos that sit on top of a key-value store and the config. */
 export function assembleRepos(
   mode: RepoMode,
-  parts: { player: PlayerRepo; share: ShareRepo; updates?: UpdatesRepo; config?: LocalConfigRepo; console?: boolean },
+  parts: {
+    player: PlayerRepo;
+    share: ShareRepo;
+    updates?: UpdatesRepo;
+    config?: LocalConfigRepo;
+    console?: boolean;
+    analytics?: AnalyticsRepo;
+    crash?: CrashRepo;
+  },
 ): Repos {
   const config = parts.config ?? new LocalConfigRepo();
   return {
@@ -50,8 +59,8 @@ export function assembleRepos(
     auth: new LocalAuthRepo(parts.player),
     dailyStats: new LocalDailyStatsRepo(parts.player),
     season: new LocalSeasonRepo(config),
-    analytics: new BufferedAnalyticsRepo({ console: parts.console }),
-    crash: new BufferedCrashRepo({ console: parts.console }),
+    analytics: parts.analytics ?? new BufferedAnalyticsRepo({ console: parts.console }),
+    crash: parts.crash ?? new BufferedCrashRepo({ console: parts.console }),
     commerce: new FakeDoorCommerce({
       starterUsd: config.get('starter_price_usd'),
       passUsd: config.get('pass_price_usd'),

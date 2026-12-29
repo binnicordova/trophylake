@@ -40,6 +40,11 @@ Once a native change merges to `main`, `main` has a new fingerprint, and updates
 
 ## New store build (native changes)
 
+**Firebase config (both plans).** Store builds include Firebase Analytics and Crashlytics, so `npx expo prebuild` needs `google-services.json`. It is never committed: point `GOOGLE_SERVICES_JSON` at a copy outside the repo (`app.config.js`). Without it, prebuild stops with "Path to google-services.json is not defined".
+- **Plan A:** an EAS file variable, created once: `HOME=/Users/binnicordova eas env:create --name GOOGLE_SERVICES_JSON --type file --value <path outside the repo> --visibility secret --environment production --environment preview`.
+- **Plan B:** download it from the Firebase Management API (`projects/trophylake-game/androidApps/<app id>/config`, with `gcloud auth print-access-token`) into a folder outside the repo, `chmod 600`, then `export GOOGLE_SERVICES_JSON=<that path>`. Delete it after the build.
+- `fingerprint.config.js` leaves the file out of the runtime fingerprint, so CI (no file) and the build machine compute the same runtime. Check with `npx expo-updates fingerprint:generate --platform android`, with and without the variable.
+
 **Plan A: EAS cloud builds on the free tier.** These need an Expo sign-in (`eas whoami` → `llaapp`):
 
 ```sh
@@ -90,5 +95,5 @@ Check these on every release candidate. If one isn't true, the privacy policy is
 - [ ] **Google Ads Data Processing Terms accepted:** GA Admin → **Account settings** → Data processing terms. Without them Google doesn't process the Analytics data as our processor.
 - [ ] **GA data retention:** event data **2 months**, user data **14 months** (the policy states both). GA Admin → Data collection and modification → **Data retention**.
 - [ ] **Google signals is off**, and the GA property has **no Google Ads or AdMob link** (GA Admin → Product links). Otherwise "Advertising features … are turned off" is false.
-- [ ] **No advertising ID:** the release build sets `google_analytics_adid_collection_enabled=false` and `google_analytics_default_allow_ad_personalization_signals=false`, and `com.google.android.gms.permission.AD_ID` is in `android.blockedPermissions`. Confirm in the AAB manifest with `bundletool dump manifest --bundle <file>.aab`.
+- [ ] **No advertising ID:** `firebase.json` sets `google_analytics_adid_collection_enabled`, `google_analytics_ssaid_collection_enabled` and the `analytics_default_allow_ad_*` flags to `false`, and `com.google.android.gms.permission.AD_ID` is in `android.blockedPermissions`. Confirm in the AAB manifest with `bundletool dump manifest --bundle <file>.aab`.
 - [ ] **Analytics sends only the spec §7 events and user properties** (`src/data/types.ts`). There are no user IDs or free text in Crashlytics custom keys.
