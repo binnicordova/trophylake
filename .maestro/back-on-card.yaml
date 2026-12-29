@@ -7,25 +7,29 @@
 #   npx expo start --go
 #   adb -s <serial> reverse tcp:8081 tcp:8081
 #   maestro test .maestro/back-on-card.yaml --device <serial>
-# The debug bridge's `auto_reel` bot holds the reel, so the fight doesn't depend on timing.
+# Metro on another port: `-e HOST=127.0.0.1:<port>` with `adb reverse tcp:<port> tcp:<port>`.
+# The debug bridge's `auto_hook` and `auto_reel` bots hook and reel, so the catch doesn't depend on
+# timing (a Maestro tap on the live 3D screen can take longer than a bite window).
 appId: host.exp.exponent
 env:
-  HOST: 127.0.0.1:8081
+  # A plain value here would win over `-e HOST=…` in Maestro 2.1, so it's only the default.
+  HOST: ${HOST || '127.0.0.1:8081'}
 ---
-- stopApp
-- openLink: exp://${HOST}
-- extendedWaitUntil:
-    visible:
-      id: home-coins
-    timeout: 120000 # a cold Expo Go start downloads the bundle
+- runFlow: subflows/open-lake.yaml
 # A card left over from an earlier run: clear it first (Release, or Keep on the tutorial catch).
 - runFlow:
     when:
       visible:
         id: catch-result
     file: subflows/resolve-card.yaml
-- openLink: exp://${HOST}/--/debug?cmd=auto_reel
-- back # the debug screen is on top, so Back pops it as usual
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: auto_reel
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: auto_hook
 - extendedWaitUntil:
     visible:
       id: cast-ring
@@ -42,20 +46,8 @@ env:
     id: cast-ring
 - extendedWaitUntil:
     visible:
-      id: hook-button
-    timeout: 30000
-- repeat:
-    while:
-      notVisible:
-        id: result-keep
-    times: 15
-    commands:
-      - tapOn:
-          id: hook-button
-          optional: true
-          retryTapIfNoChange: false
-- assertVisible:
-    id: catch-result
+      id: catch-result # the bots hook the bite and reel the fish in
+    timeout: 90000
 # The bug: Back here used to move Expo Go to the background with the choice unresolved.
 - back
 - assertVisible:
@@ -67,12 +59,11 @@ env:
 - assertVisible:
     id: catch-result
 # Killed and reopened, the same catch waits on the card.
-- stopApp
-- openLink: exp://${HOST}
+- runFlow: subflows/open-lake.yaml
 - extendedWaitUntil:
     visible:
       id: catch-result
-    timeout: 120000
+    timeout: 10000
 - runFlow: subflows/resolve-card.yaml
 - extendedWaitUntil:
     visible:

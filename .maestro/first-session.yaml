@@ -2,22 +2,25 @@
 # keep and mount the first trophy.
 #
 # Every run must start from a fresh save, so run Metro on the in-memory repos:
-#   EXPO_PUBLIC_REPOS=stub npx expo start
+#   EXPO_PUBLIC_REPOS=stub npx expo start --go
 #   adb -s <serial> reverse tcp:8081 tcp:8081
 #   maestro test .maestro/first-session.yaml --device <serial>
+# Metro on another port: `-e HOST=127.0.0.1:<port>` with `adb reverse tcp:<port> tcp:<port>`.
 # The debug bridge's `auto_reel` bot holds the reel, so the fight doesn't depend on timing.
 appId: host.exp.exponent
 env:
-  HOST: 127.0.0.1:8081
+  # A plain value here would win over `-e HOST=…` in Maestro 2.1, so it's only the default.
+  HOST: ${HOST || '127.0.0.1:8081'}
 ---
-- stopApp
-- openLink: exp://${HOST}
+- runFlow: subflows/open-lake.yaml
 - extendedWaitUntil:
     visible:
       id: coach-1 # "Welcome to the dock!"
-    timeout: 120000 # a cold Expo Go start downloads the bundle
-- openLink: exp://${HOST}/--/debug?cmd=auto_reel
-- back
+    timeout: 10000
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: auto_reel
 - extendedWaitUntil:
     visible:
       id: cast-ring
@@ -42,12 +45,15 @@ env:
           id: hook-button
           optional: true
           retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 500
 - assertVisible:
     id: result-keep
 - assertVisible: "Your first catch! Let's hang it on the wall."
 - assertVisible: "Keep & mount"
 - tapOn:
     id: result-keep
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible:
       id: cast-ring # ready for the next cast
@@ -62,4 +68,11 @@ env:
 - assertVisible: '.*"mountedTrophies":1,"tutorialStep":5.*'
 - assertVisible: '.*first_reward_claimed.*'
 - assertVisible: '.*tutorial_complete.*'
-- back
+- tapOn:
+    id: debug-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: cast-ring
+    timeout: 10000

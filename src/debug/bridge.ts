@@ -11,7 +11,9 @@ export type DebugCommand =
   | { type: 'set_date_seed'; dateKey: DateKey | null }
   | { type: 'grant_coins'; amount: number }
   /** QA and fps runs: a bot holds the reel whenever the needle is below the sweet spot's centre. */
-  | { type: 'auto_reel'; on: boolean };
+  | { type: 'auto_reel'; on: boolean }
+  /** QA runs: a bot hooks every bite at once (a Maestro tap on the live 3D screen can miss the window). */
+  | { type: 'auto_hook'; on: boolean };
 
 export interface DebugSnapshot {
   enabled: boolean;
@@ -38,6 +40,7 @@ export function parseDebugCommand(params: Record<string, string | string[] | und
     const v = params[k];
     return Array.isArray(v) ? v[0] : v;
   };
+  const on = () => one('on') !== '0' && one('on') !== 'false';
   switch (one('cmd')) {
     case 'force_bite':
       return { type: 'force_bite' };
@@ -46,7 +49,9 @@ export function parseDebugCommand(params: Record<string, string | string[] | und
       return Number.isInteger(amount) && amount > 0 && amount <= MAX_GRANT ? { type: 'grant_coins', amount } : null;
     }
     case 'auto_reel':
-      return { type: 'auto_reel', on: one('on') !== '0' && one('on') !== 'false' };
+      return { type: 'auto_reel', on: on() };
+    case 'auto_hook':
+      return { type: 'auto_hook', on: on() };
     case 'set_date_seed': {
       const date = one('date');
       if (!date || date === 'today') return { type: 'set_date_seed', dateKey: null };
@@ -62,6 +67,7 @@ export function createDebugBridge(deps: { store: GameStore; enabled: () => boole
   let fpsSource: () => number = () => 0;
   let lastResult: DebugResult | null = null;
   let autoReel = false;
+  let autoHook = false;
 
   const execute = (command: DebugCommand): DebugResult => {
     if (!deps.enabled()) return { ok: false, error: 'debug bridge is off' };
@@ -76,6 +82,9 @@ export function createDebugBridge(deps: { store: GameStore; enabled: () => boole
         return { ok: true };
       case 'auto_reel':
         autoReel = command.on;
+        return { ok: true };
+      case 'auto_hook':
+        autoHook = command.on;
         return { ok: true };
       case 'force_bite':
         // The fishing loop subscribes with onForceBite while the line is out.
@@ -125,6 +134,9 @@ export function createDebugBridge(deps: { store: GameStore; enabled: () => boole
 
     /** Whether the `auto_reel` bot is on (and the bridge is enabled). The reel HUD polls it. */
     autoReel: () => autoReel && deps.enabled(),
+
+    /** Whether the `auto_hook` bot is on (and the bridge is enabled). The fishing loop polls it. */
+    autoHook: () => autoHook && deps.enabled(),
 
     /** Today's Lake seed in use. Game code reads this instead of the clock directly. */
     dateKey,
