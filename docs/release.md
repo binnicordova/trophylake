@@ -75,7 +75,7 @@ cd android
 - **OTA channel (`plugins/withUpdatesChannel.js`):** a local build has no channel header unless you prebuild with `TL_UPDATES_CHANNEL=production npx expo prebuild --platform android --clean --no-install`. The plugin then sets the manifest meta-data `expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY` to `{"expo-channel-name":"production"}`, as EAS Build does. Without it the binary never receives EAS Updates. The variable is read at prebuild time, so it doesn't change the runtime fingerprint.
 - **versionCode:** a local build takes `android.versionCode` from `app.json`, while EAS uses its remote counter. After a local upload, run `eas build:version:set` past it.
 - **Check before uploading:**
-  - `bundletool dump manifest --bundle app-release.aab`: package, versionCode, no `AD_ID`, the update URL and channel.
+  - `bundletool dump manifest --bundle app-release.aab`: package, versionCode, no `AD_ID` and no `ACCESS_ADSERVICES_*`, the update URL and channel.
   - `jarsigner -verify -verbose:summary -certs app-release.aab`: the upload cert, not `CN=Android Debug`.
   - `gpc preflight app-release.aab`. Its "16KB alignment" critical lists only 32-bit libraries (armeabi-v7a, x86). Google's 16 KB rule covers 64-bit only, and the arm64-v8a and x86_64 libraries are aligned.
 
@@ -95,5 +95,5 @@ Check these on every release candidate. If one isn't true, the privacy policy is
 - [ ] **Google Ads Data Processing Terms accepted:** GA Admin → **Account settings** → Data processing terms. Without them Google doesn't process the Analytics data as our processor.
 - [ ] **GA data retention:** event data **2 months**, user data **14 months** (the policy states both). GA Admin → Data collection and modification → **Data retention**.
 - [ ] **Google signals is off**, and the GA property has **no Google Ads or AdMob link** (GA Admin → Product links). Otherwise "Advertising features … are turned off" is false.
-- [ ] **No advertising ID:** `firebase.json` sets `google_analytics_adid_collection_enabled`, `google_analytics_ssaid_collection_enabled` and the `analytics_default_allow_ad_*` flags to `false`, and `com.google.android.gms.permission.AD_ID` is in `android.blockedPermissions`. Confirm in the AAB manifest with `bundletool dump manifest --bundle <file>.aab`.
+- [ ] **No advertising ID:** `firebase.json` sets `google_analytics_adid_collection_enabled`, `google_analytics_ssaid_collection_enabled` and the `analytics_default_allow_ad_*` flags to `false`, and `com.google.android.gms.permission.AD_ID`, `android.permission.ACCESS_ADSERVICES_AD_ID` and `android.permission.ACCESS_ADSERVICES_ATTRIBUTION` are in `android.blockedPermissions`. The Firebase Analytics SDK (`play-services-measurement-api`) declares the two Privacy Sandbox `ACCESS_ADSERVICES_*` permissions itself, so without the block they reach the store manifest. Confirm in the AAB manifest with `bundletool dump manifest --bundle <file>.aab`.
 - [ ] **Analytics sends only the spec §7 events and user properties** (`src/data/types.ts`). There are no user IDs or free text in Crashlytics custom keys.
