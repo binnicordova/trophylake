@@ -18,7 +18,7 @@ import type { DailyAttempt } from '../data/DailyStatsRepo';
 import type { PlayerRepo } from '../data/PlayerRepo';
 import type { DateKey } from '../data/types';
 import { isFish, type Fish } from '../game/fish';
-import { isFirstSessionComplete, returnBucket, TUTORIAL_STEPS, type ReturnBucket } from '../game/session';
+import { isFirstSessionComplete, isFoundUs, returnBucket, TUTORIAL_STEPS, type FoundUs, type ReturnBucket } from '../game/session';
 
 export const SAVE_KEY = 'trophylake.save';
 /**
@@ -71,6 +71,10 @@ export interface FirstSessionSave {
   firstDailyAttemptAt: number | null;
   /** When `first_session_complete` fired (spec §4). The starter offer and source survey key off it. */
   completedAt: number | null;
+  /** When "Where did you find us?" was shown. It shows once ever. */
+  surveyShownAt: number | null;
+  /** The survey answer (`found_us`); null when skipped or not asked yet. */
+  foundUs: FoundUs | null;
 }
 
 /** Today's Lake progress for one UTC day (spec §3). Another day starts it fresh: the UTC-midnight reset. */
@@ -168,6 +172,10 @@ export interface GameState extends SaveData {
   countFishingSession(): number;
   /** Marks the first session complete once all of spec §4 is done. True only the one time it completes. */
   completeFirstSession(at: number): boolean;
+  /** Records that the source survey is showing. True only the first time. */
+  markSourceSurveyShown(at: number): boolean;
+  /** Saves the survey answer. False (and nothing changes) for an unknown value or a second answer. */
+  answerSourceSurvey(answer: FoundUs): boolean;
   /**
    * A Today's Lake cast on UTC day `day`: spends the next attempt and returns its 0-based index. Null
    * (and nothing changes) when the day's attempts are used up or another attempt is still open.
@@ -200,6 +208,8 @@ export const initialSave = (): SaveData => ({
     fishingSessions: 0,
     firstDailyAttemptAt: null,
     completedAt: null,
+    surveyShownAt: null,
+    foundUs: null,
   },
   todaysLake: { dateKey: null, attempts: [], open: false },
 });
@@ -232,6 +242,8 @@ function savedFirstSession(value: unknown, catchesTotal: number): FirstSessionSa
     fishingSessions: savedCount(value.fishingSessions, sessionsBefore),
     firstDailyAttemptAt: timeOrNull(value.firstDailyAttemptAt),
     completedAt: timeOrNull(value.completedAt),
+    surveyShownAt: timeOrNull(value.surveyShownAt),
+    foundUs: isFoundUs(value.foundUs) ? value.foundUs : null,
   };
 }
 
@@ -412,6 +424,18 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
           const fs = get().firstSession;
           if (fs.completedAt !== null || !isFirstSessionComplete(fs)) return false;
           set({ firstSession: { ...fs, completedAt: at } });
+          return true;
+        },
+        markSourceSurveyShown: (at) => {
+          const fs = get().firstSession;
+          if (fs.surveyShownAt !== null) return false;
+          set({ firstSession: { ...fs, surveyShownAt: at } });
+          return true;
+        },
+        answerSourceSurvey: (answer) => {
+          const fs = get().firstSession;
+          if (!isFoundUs(answer) || fs.foundUs !== null) return false;
+          set({ firstSession: { ...fs, foundUs: answer } });
           return true;
         },
         startDailyAttempt: (day) => {

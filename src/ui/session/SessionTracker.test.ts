@@ -79,7 +79,7 @@ describe('SessionTracker: first session (spec §4)', () => {
   it('a player past the tutorial gets no tutorial events', () => {
     const s = setup({ catchesTotal: 3 });
     s.store.setState({
-      firstSession: { firstOpenDay: '20261220', lastOpenDay: '20261225', tutorialStep: 5, firstRewardAt: 1, fishingSessions: 3, firstDailyAttemptAt: null, completedAt: null },
+      firstSession: { firstOpenDay: '20261220', lastOpenDay: '20261225', tutorialStep: 5, firstRewardAt: 1, fishingSessions: 3, firstDailyAttemptAt: null, completedAt: null, surveyShownAt: null, foundUs: null },
     });
     s.tracker.onReady('20261226');
     expect(s.names()).toEqual(['return_visit']);
