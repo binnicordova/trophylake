@@ -106,6 +106,12 @@ export interface OpenResult {
 
 export type ScreenName = 'home' | 'today' | 'debug' | (string & {});
 
+/** The catch a trophy card is being made for, with the lake's GL snapshot taken on the catch screen. */
+export interface CardDraft {
+  fish: Fish;
+  snapshotUri: string | null;
+}
+
 /** What a cast on the lake counts as: free fishing with the player's gear, or a Today's Lake attempt. */
 export type LakeMode = 'free' | 'daily';
 
@@ -131,6 +137,8 @@ export interface GameState extends SaveData {
   lakeMode: LakeMode;
   /** Not saved. A cast, bite, fight or result card is up: the tab bar hides (design §4). */
   fishingBusy: boolean;
+  /** Not saved. The trophy card screen's catch and snapshot. */
+  cardDraft: CardDraft | null;
   hydrated: boolean;
 
   grantCoins(amount: number): void;
@@ -181,6 +189,7 @@ export interface GameState extends SaveData {
   setDateSeedOverride(dateKey: DateKey | null): void;
   setLakeMode(mode: LakeMode): void;
   setFishingBusy(busy: boolean): void;
+  setCardDraft(draft: CardDraft | null): void;
   resetSave(): void;
 }
 
@@ -337,6 +346,7 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
         dateSeedOverride: null,
         lakeMode: 'free',
         fishingBusy: false,
+        cardDraft: null,
         hydrated: false,
 
         grantCoins: (amount) => set((s) => ({ coins: s.coins + whole(amount) })),
@@ -438,6 +448,7 @@ export function createGameStore(repo: PlayerRepo, options: GameStoreOptions = {}
         setScreen: (screen) => set({ screen }),
         setDateSeedOverride: (dateKey) => set({ dateSeedOverride: dateKey }),
         setLakeMode: (lakeMode) => set({ lakeMode }),
+        setCardDraft: (cardDraft) => set({ cardDraft }),
         setFishingBusy: (fishingBusy) => {
           if (get().fishingBusy !== fishingBusy) set({ fishingBusy });
         },
