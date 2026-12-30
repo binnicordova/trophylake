@@ -34,14 +34,18 @@ describe('starterPhase', () => {
 });
 
 describe('starterHoursLeft', () => {
-  it('counts whole hours down from 72', () => {
+  it('rounds up, so each value shows for exactly one hour, from 72', () => {
     expect(starterHoursLeft(T0, T0, 72)).toBe(72);
-    expect(starterHoursLeft(T0, T0 + 1, 72)).toBe(71);
-    expect(starterHoursLeft(T0, T0 + 30 * H + 1, 72)).toBe(41);
+    expect(starterHoursLeft(T0, T0 + 1, 72)).toBe(72);
+    expect(starterHoursLeft(T0, T0 + H, 72)).toBe(71);
+    expect(starterHoursLeft(T0, T0 + 30 * H + 1, 72)).toBe(42);
+    expect(starterHoursLeft(T0, T0 + 70 * H + 1, 72)).toBe(2);
   });
 
   it('shows 1h in the last hour, never 0', () => {
+    expect(starterHoursLeft(T0, T0 + 71 * H, 72)).toBe(1);
     expect(starterHoursLeft(T0, T0 + 72 * H - 60_000, 72)).toBe(1);
+    expect(starterHoursLeft(T0, T0 + 72 * H, 72)).toBe(1);
   });
 
   it('never goes above the window when the clock is set back', () => {

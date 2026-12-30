@@ -3,7 +3,6 @@ import { colors } from '../theme';
 import { STARTER_COPY } from './offers';
 
 /** The ribbon's text on night (design §4 screen 10). */
-const RIBBON_TEXT = '#FFE08A';
 
 export interface StarterOfferCardProps {
   priceLabel: string;
@@ -70,7 +69,7 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '35deg' }],
     alignItems: 'center',
   },
-  ribbonText: { fontSize: 12, fontWeight: '800', letterSpacing: 0.6, color: RIBBON_TEXT },
+  ribbonText: { fontSize: 12, fontWeight: '800', letterSpacing: 0.6, color: colors.sweet },
   chip: { alignSelf: 'flex-start', marginBottom: 8, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, backgroundColor: colors.paperSunk },
   chipText: { fontSize: 12, fontWeight: '800', letterSpacing: 0.4, color: colors.ink },
   title: { fontSize: 22, fontWeight: '800', color: colors.ink },

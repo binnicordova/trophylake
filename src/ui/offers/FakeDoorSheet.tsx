@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { getRepos } from '../../data';
+import { BottomSheet } from '../components/BottomSheet';
 import { colors } from '../theme';
 import { FAKE_DOOR_COPY, logFakeDoorResponse, type FakeDoorOffer, type FakeDoorResponse, type OfferSurface } from './offers';
 
@@ -12,24 +12,17 @@ const TOAST_MS = 2500;
  * [Not now]. No confirmation, no payment form, nothing granted. Back or a tap outside dismisses it.
  */
 export function FakeDoorSheet({ visible, onRespond }: { visible: boolean; onRespond(response: FakeDoorResponse): void }) {
-  const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => onRespond('dismissed')} statusBarTranslucent>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => onRespond('dismissed')} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]} testID="fake-door-sheet">
-          <View style={styles.grabber} />
-          <Text style={styles.title}>{FAKE_DOOR_COPY.title}</Text>
-          <Text style={styles.body}>{FAKE_DOOR_COPY.body}</Text>
-          <Pressable style={styles.primary} onPress={() => onRespond('notify')} accessibilityRole="button" testID="fake-door-notify">
-            <Text style={styles.primaryText}>{FAKE_DOOR_COPY.notify}</Text>
-          </Pressable>
-          <Pressable style={styles.secondary} onPress={() => onRespond('not_now')} accessibilityRole="button" testID="fake-door-not-now">
-            <Text style={styles.secondaryText}>{FAKE_DOOR_COPY.notNow}</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
+    <BottomSheet visible={visible} onClose={() => onRespond('dismissed')} closeOnBackdrop grabber style={styles.sheet} testID="fake-door-sheet">
+      <Text style={styles.title}>{FAKE_DOOR_COPY.title}</Text>
+      <Text style={styles.body}>{FAKE_DOOR_COPY.body}</Text>
+      <Pressable style={styles.primary} onPress={() => onRespond('notify')} accessibilityRole="button" testID="fake-door-notify">
+        <Text style={styles.primaryText}>{FAKE_DOOR_COPY.notify}</Text>
+      </Pressable>
+      <Pressable style={styles.secondary} onPress={() => onRespond('not_now')} accessibilityRole="button" testID="fake-door-not-now">
+        <Text style={styles.secondaryText}>{FAKE_DOOR_COPY.notNow}</Text>
+      </Pressable>
+    </BottomSheet>
   );
 }
 
@@ -71,9 +64,7 @@ export function useFakeDoor(): { open(offer: FakeDoorOffer, surface: OfferSurfac
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20, 48, 58, 0.45)' },
-  sheet: { backgroundColor: colors.paper, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10 },
-  grabber: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: colors.line, marginBottom: 14 },
+  sheet: { paddingTop: 10 },
   title: { fontSize: 28, fontWeight: '800', color: colors.ink },
   body: { marginTop: 8, fontSize: 16, lineHeight: 22, color: colors.ink },
   primary: { marginTop: 20, height: 56, borderRadius: 28, backgroundColor: colors.ember, alignItems: 'center', justifyContent: 'center' },

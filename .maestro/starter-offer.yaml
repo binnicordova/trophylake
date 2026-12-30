@@ -30,6 +30,8 @@ env:
     visible: '.*"ok":true.*'
     timeout: 10000
 - back
+# The source survey comes up on the quiet lake right after first_session_complete.
+- runFlow: subflows/skip-survey.yaml
 
 # Shop: the starter pinned at the top.
 - tapOn:

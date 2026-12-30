@@ -1,7 +1,11 @@
 // Bundled defaults for every remote config key (spec §8). The app must work offline on these alone.
 export const REMOTE_DEFAULTS = {
   starter_offer_enabled: true,
-  /** Player level at which the starter offer may first show. 1 = as soon as first_session_complete fires. */
+  /**
+   * Player level at which the starter offer may first show. 1 = as soon as first_session_complete fires.
+   * The 72 h window still runs from first_session_complete, so a player who reaches a higher level after
+   * the window has closed never gets the auto-show, only the Shop card.
+   */
   starter_trigger_level: 1,
   starter_price_usd: 4.99,
   starter_variant: 'a',

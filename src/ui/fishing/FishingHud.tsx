@@ -380,7 +380,7 @@ const styles = StyleSheet.create({
     borderRadius: 58,
     borderWidth: 5,
     borderColor: colors.paper,
-    backgroundColor: 'rgba(20,48,58,0.45)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
   },

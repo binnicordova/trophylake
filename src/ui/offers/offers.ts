@@ -46,21 +46,28 @@ export function logStarterViewed(analytics: Analytics, surface: OfferSurface, va
   analytics.logEvent('starter_offer_viewed', hoursLeft === null ? { surface, variant } : { surface, variant, hours_left: hoursLeft });
 }
 
+let starterTapInFlight = false;
+
 /**
  * "Get it": logs `starter_offer_tapped`, then asks CommerceRepo. Returns the outcome (`fake_door`
- * while purchases are closed), or null when the repo threw (recorded to CrashRepo).
+ * while purchases are closed), or null when the repo threw (recorded to CrashRepo) or a tap is
+ * already being handled, so a quick double tap logs one tap and opens one sheet.
  */
 export async function tapStarter(
   repos: { analytics: Analytics; commerce: Pick<CommerceRepo, 'purchase'>; crash: Pick<CrashRepo, 'recordError'> },
   surface: OfferSurface,
   variant: string,
 ): Promise<PurchaseOutcome | null> {
+  if (starterTapInFlight) return null;
+  starterTapInFlight = true;
   repos.analytics.logEvent('starter_offer_tapped', { surface, variant });
   try {
     return await repos.commerce.purchase(STARTER_SKU);
   } catch (e) {
     repos.crash.recordError(e, { during: 'starter_purchase' });
     return null;
+  } finally {
+    starterTapInFlight = false;
   }
 }
 

@@ -37,7 +37,7 @@ export function starterPhase(i: StarterInputs): StarterPhase {
  */
 export function starterHoursLeft(completedAt: number, now: number, windowHours: number): number {
   const left = completedAt + windowHours * HOUR_MS - now;
-  return Math.min(windowHours, Math.max(1, Math.floor(left / HOUR_MS)));
+  return Math.min(windowHours, Math.max(1, Math.ceil(left / HOUR_MS)));
 }
 
 /** Whether to show the offer automatically: inside the window and not yet shown this app session. */

@@ -24,6 +24,8 @@ env:
       visible:
         id: catch-result
     file: subflows/resolve-card.yaml
+# A save past first_session_complete gets the source survey once, on the quiet lake.
+- runFlow: subflows/skip-survey.yaml
 - openLink: exp://${HOST}/--/debug?cmd=auto_reel
 - back # the debug screen is on top, so Back pops it as usual
 - extendedWaitUntil:

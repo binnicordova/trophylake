@@ -7,6 +7,8 @@ export const colors = {
   paperSunk: '#F3E5CC',
   line: '#E2CFAF',
   night: '#14303A',
+  /** `night` at 45%: behind bottom sheets and the catch card. */
+  scrim: 'rgba(20, 48, 58, 0.45)',
   /** Text over the light lake, the HUD and the debug screen. */
   ink: '#1E2A32',
   inkMuted: '#52606B',

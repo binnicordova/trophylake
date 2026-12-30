@@ -63,6 +63,18 @@ describe('starter fake door analytics', () => {
     expect(crash.recent()[0]?.params).toMatchObject({ during: 'starter_purchase' });
   });
 
+  it('ignores a second tap while the first is in flight (one event, one sheet)', async () => {
+    const analytics = new BufferedAnalyticsRepo();
+    const commerce = new FakeDoorCommerce({ starterUsd: 4.99, passUsd: 4.99, seasonNumber: 1 });
+    const repos = { analytics, commerce, crash: new BufferedCrashRepo() };
+    const [first, second] = await Promise.all([tapStarter(repos, 'shop', 'a'), tapStarter(repos, 'shop', 'a')]);
+    expect(first).toEqual({ status: 'fake_door' });
+    expect(second).toBeNull();
+    expect(events(analytics)).toHaveLength(1);
+    // Once the first tap is handled, the next one goes through again.
+    expect(await tapStarter(repos, 'shop', 'a')).toEqual({ status: 'fake_door' });
+  });
+
   it('logs the sheet answer as fake_door_response', () => {
     const analytics = new BufferedAnalyticsRepo();
     logFakeDoorResponse(analytics, 'starter_v1', 'trophy_card', 'notify');
