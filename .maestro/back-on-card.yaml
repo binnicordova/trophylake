@@ -22,6 +22,8 @@ env:
       visible:
         id: catch-result
     file: subflows/resolve-card.yaml
+# A save past first_session_complete gets the source survey once, on the quiet lake.
+- runFlow: subflows/skip-survey.yaml
 - runFlow:
     file: subflows/debug-cmd.yaml
     env:

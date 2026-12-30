@@ -15,10 +15,12 @@ import { createCoverGate, type CoverGate } from '../components/coverGate';
 import { FpsHud } from '../components/FpsHud';
 import { TAB_BAR_HEIGHT } from '../components/TabBar';
 import { FishingController } from '../fishing/FishingController';
+import { offerSession } from '../offers/offers';
 import { FishingHudConnected } from '../fishing/FishingHud';
 import { warmHaptics } from '../fishing/haptics';
 import { COPY } from '../fishing/hudModel';
 import { SessionTracker } from '../session/SessionTracker';
+import { SourceSurveyGate } from '../survey/SourceSurvey';
 import { colors } from '../theme';
 import { promptsCard } from '../card/cardModel';
 import { attemptsLeft, lakeFor, lakeTitle, nextDailyCast, TODAY_COPY } from '../today/todayModel';
@@ -144,8 +146,10 @@ export function HomeScreen() {
   }, [hydrated, tracker]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'background') tracker.onBackground();
-      else if (next === 'active') tracker.onForeground(dateKeyUtc(new Date()));
+      if (next === 'background') {
+        tracker.onBackground();
+        offerSession.reset();
+      } else if (next === 'active') tracker.onForeground(dateKeyUtc(new Date()));
     });
     return () => sub.remove();
   }, [tracker]);
@@ -347,6 +351,8 @@ export function HomeScreen() {
           </Link>
         </View>
       )}
+
+      <SourceSurveyGate />
 
       <StartupCover warm={warm} color={palette.sky} onLift={onCoverLift} />
     </View>

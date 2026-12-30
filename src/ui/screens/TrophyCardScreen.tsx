@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SEASON_1 } from '../../config/season1';
@@ -7,8 +7,15 @@ import { getRepos } from '../../data';
 import { useGameStore } from '../../state';
 import { CARD_PX, cardView, type CardFormat } from '../card/cardModel';
 import { TrophyCardFrame } from '../card/TrophyCardFrame';
+import { useFakeDoor } from '../offers/FakeDoorSheet';
+import { logStarterViewed, offerSession, tapStarter } from '../offers/offers';
+import { StarterOfferCard } from '../offers/StarterOfferCard';
+import { useStarterOffer } from '../offers/useStarterOffer';
 import { colors } from '../theme';
 import { useDayKey } from '../today/useToday';
+
+/** Room the starter card takes under the buttons, so the preview shrinks to keep it on screen. */
+const OFFER_HEIGHT = 190;
 
 const FORMATS: readonly { id: CardFormat; label: string }[] = [
   { id: '4x5', label: 'Post 4:5' },
@@ -27,14 +34,33 @@ export function TrophyCardScreen() {
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const frame = useRef<ComponentRef<typeof View>>(null);
+  const starter = useStarterOffer();
+  const fakeDoor = useFakeDoor();
+  const owner = useId();
+  const [offerDismissed, setOfferDismissed] = useState(false);
+  const offerViewLogged = useRef(false);
 
   useEffect(() => {
     useGameStore.getState().setScreen('card');
   }, []);
 
+  // Spec §6: once `first_session_complete` has fired, the Tackle Box Starter sits under the card,
+  // shown automatically at most once per app session during its 72 h window.
+  // This screen keeps the session's slot once it has it (a later card screen gets none).
+  const showOffer = !offerDismissed && draft !== null && starter.phase === 'window' && starter.priceLabel !== null && offerSession.claim('starter_auto', owner);
+  useEffect(() => {
+    if (!showOffer || offerViewLogged.current) return;
+    offerViewLogged.current = true;
+    logStarterViewed(getRepos().analytics, 'trophy_card', starter.variant, starter.hoursLeft);
+  }, [showOffer, starter.variant, starter.hoursLeft]);
+  const onGetStarter = async () => {
+    const outcome = await tapStarter(getRepos(), 'trophy_card', starter.variant);
+    if (outcome?.status === 'fake_door') fakeDoor.open('starter_v1', 'trophy_card');
+  };
+
   const view = useMemo(() => (draft ? cardView(draft.fish, { dateKey: day, season: SEASON_1 }) : null), [draft, day]);
   // Fit the preview: full width less the margins, and short enough to leave room for the buttons.
-  const maxH = screenH - insets.top - insets.bottom - 220;
+  const maxH = screenH - insets.top - insets.bottom - 220 - (showOffer ? OFFER_HEIGHT : 0);
   const ratio = format === '4x5' ? 5 / 4 : 16 / 9;
   const width = Math.max(160, Math.min(screenW - 32, maxH / ratio));
   // With no snapshot there's no image to wait for. A snapshot that fails to load is dropped, so the
@@ -84,42 +110,48 @@ export function TrophyCardScreen() {
   }
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]} testID="card-screen">
-      <View style={styles.toggle} accessibilityRole="radiogroup">
-        {FORMATS.map((f) => (
-          <Pressable
-            key={f.id}
-            onPress={() => setFormat(f.id)}
-            style={[styles.toggleItem, format === f.id && styles.toggleOn]}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: format === f.id }}
-            testID={`card-format-${f.id}`}
-          >
-            <Text style={styles.toggleText}>{f.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+    <View style={styles.root}>
+      <ScrollView style={styles.root} contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]} testID="card-screen">
+        <View style={styles.toggle} accessibilityRole="radiogroup">
+          {FORMATS.map((f) => (
+            <Pressable
+              key={f.id}
+              onPress={() => setFormat(f.id)}
+              style={[styles.toggleItem, format === f.id && styles.toggleOn]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: format === f.id }}
+              testID={`card-format-${f.id}`}
+            >
+              <Text style={styles.toggleText}>{f.label}</Text>
+            </Pressable>
+          ))}
+        </View>
 
-      <View style={styles.preview}>
-        <TrophyCardFrame
-          ref={frame}
-          view={view}
-          rarity={draft.fish.rarity}
-          format={format}
-          width={width}
-          snapshotUri={snapshotUri}
-          onImageLoad={() => setLoaded(snapshotUri)}
-          onImageError={onImageError}
-        />
-      </View>
+        <View style={styles.preview}>
+          <TrophyCardFrame
+            ref={frame}
+            view={view}
+            rarity={draft.fish.rarity}
+            format={format}
+            width={width}
+            snapshotUri={snapshotUri}
+            onImageLoad={() => setLoaded(snapshotUri)}
+            onImageError={onImageError}
+          />
+        </View>
 
-      <Pressable style={[styles.primary, (!ready || busy) && styles.dim]} onPress={() => void share()} disabled={!ready || busy} accessibilityRole="button" testID="card-share">
-        <Text style={styles.primaryText}>{busy ? 'Sharing…' : 'Share'}</Text>
-      </Pressable>
-      <Pressable style={styles.secondary} onPress={close} accessibilityRole="button" testID="card-close">
-        <Text style={styles.secondaryText}>Back to the catch</Text>
-      </Pressable>
-    </ScrollView>
+        <Pressable style={[styles.primary, (!ready || busy) && styles.dim]} onPress={() => void share()} disabled={!ready || busy} accessibilityRole="button" testID="card-share">
+          <Text style={styles.primaryText}>{busy ? 'Sharing…' : 'Share'}</Text>
+        </Pressable>
+        <Pressable style={styles.secondary} onPress={close} accessibilityRole="button" testID="card-close">
+          <Text style={styles.secondaryText}>Back to the catch</Text>
+        </Pressable>
+        {showOffer && starter.priceLabel !== null && (
+          <StarterOfferCard priceLabel={starter.priceLabel} hoursLeft={starter.hoursLeft} onGet={() => void onGetStarter()} onNotNow={() => setOfferDismissed(true)} />
+        )}
+      </ScrollView>
+      {fakeDoor.element}
+    </View>
   );
 }
 
