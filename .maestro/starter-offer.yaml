@@ -37,12 +37,13 @@ env:
     id: debug-close
     retryTapIfNoChange: false
     waitToSettleTimeoutMs: 500
+# The source survey comes up on the quiet lake 1.2 s after first_session_complete. It's a modal, so
+# it hides home-coins from Maestro: skip it before waiting on the lake, not after (AIN-148).
+- runFlow: subflows/skip-survey.yaml
 - extendedWaitUntil:
     visible:
       id: home-coins
     timeout: 10000
-# The source survey comes up on the quiet lake right after first_session_complete.
-- runFlow: subflows/skip-survey.yaml
 
 # Shop: the starter pinned at the top.
 - tapOn:
@@ -110,9 +111,12 @@ env:
     visible:
       id: cast-ring
     timeout: 15000
+# Swipe from the ring itself: it sits higher once the tab bar is in play (after the tutorial catch),
+# so a fixed 85% start missed it on the Samsung and the line never went out (AIN-148).
 - swipe:
-    start: 50%, 85%
-    end: 50%, 55%
+    from:
+      id: cast-ring
+    direction: UP
     duration: 300
 - extendedWaitUntil:
     notVisible:

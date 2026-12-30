@@ -36,9 +36,12 @@ env:
     visible:
       id: cast-ring
     timeout: 10000
+# Swipe from the ring itself: it sits higher once the tab bar is in play (after the tutorial catch),
+# so a fixed 85% start missed it on the Samsung and the line never went out (AIN-148).
 - swipe:
-    start: 50%, 85%
-    end: 50%, 55%
+    from:
+      id: cast-ring
+    direction: UP
     duration: 300
 # Back with the line out is swallowed: still on the lake, the dock is not idle again.
 - back
