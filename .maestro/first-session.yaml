@@ -46,6 +46,27 @@ env:
           optional: true
           retryTapIfNoChange: false
           waitToSettleTimeoutMs: 500
+# A hooked fish may still be on the line: give the reel bot time to land it.
+- extendedWaitUntil:
+    visible:
+      id: result-keep
+    timeout: 20000
+    optional: true
+# On software GL every tap can miss the bite window (seen on the emulator: 12 bites, 1 tap). Then the
+# auto_hook bot takes the next bite, which goes through the same hook as the button.
+- runFlow:
+    when:
+      notVisible:
+        id: result-keep
+    commands:
+      - runFlow:
+          file: subflows/debug-cmd.yaml
+          env:
+            CMD: auto_hook
+      - extendedWaitUntil:
+          visible:
+            id: result-keep
+          timeout: 90000
 - assertVisible:
     id: result-keep
 - assertVisible: "Your first catch! Let's hang it on the wall."
