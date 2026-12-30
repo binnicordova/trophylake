@@ -80,11 +80,9 @@ appId: com.binnicordova.trophylake
       id: cast-ring
     timeout: 15000
 - runFlow: subflows/rc-cast.yaml
-# Don't wait on a natural bite: the bridge bites while the line is out.
-- runFlow:
-    file: subflows/rc-debug-cmd.yaml
-    env:
-      CMD: force_bite
+# No force_bite here (AIN-159): a natural bite can land before the debug link opens, auto_hook
+# hooks it at once and force_bite then fails with "no line in the water". The bots land the
+# natural bite (4-12 s) well inside the wait below.
 - extendedWaitUntil:
     visible:
       id: result-make-card
