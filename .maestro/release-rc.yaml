@@ -1,5 +1,6 @@
 # Release candidate on the phone (AIN-154): a fresh save, the tutorial catch, a second fish, its
-# trophy card at 4:5 and 9:16 with the share sheet opened and closed, then the source survey.
+# trophy card at 4:5 and 9:16 with the share sheet opened and closed, the source survey, then
+# Settings with the privacy policy opened in the browser and closed with Back (AIN-163).
 #
 # Needs the QA APK: the release build made with EXPO_PUBLIC_QA_BRIDGE=1 (docs/release.md, "QA
 # APK"). A store APK has no debug bridge, and a scripted reel can't land a fish there: the line
@@ -182,6 +183,41 @@ appId: com.binnicordova.trophylake
     waitToSettleTimeoutMs: 500
 - assertNotVisible:
     id: survey-sheet
+- extendedWaitUntil:
+    visible:
+      id: home-coins
+    timeout: 10000
+
+# Settings (AIN-163): the privacy policy link leaves for the system browser, then Back returns.
+# Nothing in the browser is tapped; the flow only checks that our app went to the background and
+# came back to Settings.
+- tapOn:
+    id: home-settings
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: settings-privacy
+    timeout: 10000
+- takeScreenshot: rc-settings
+- tapOn:
+    id: settings-privacy
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    notVisible:
+      id: settings-privacy
+    timeout: 10000
+- takeScreenshot: rc-privacy-policy
+- pressKey: back
+- extendedWaitUntil:
+    visible:
+      id: settings-close
+    timeout: 15000
+- tapOn:
+    id: settings-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible:
       id: home-coins
