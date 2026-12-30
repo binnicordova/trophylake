@@ -328,6 +328,19 @@ export function HomeScreen() {
         </Text>
       </View>
 
+      {!fishing && (
+        <Pressable
+          onPress={() => router.push('/settings')}
+          accessibilityRole="button"
+          accessibilityLabel="Settings"
+          hitSlop={8}
+          style={[styles.settings, { top: insets.top + 8 }]}
+          testID="home-settings"
+        >
+          <Text style={styles.settingsText}>⚙</Text>
+        </Pressable>
+      )}
+
       <FishingHudConnected
         backEnabled={focused}
         onBackOnCard={() => showToast(firstCatch ? COPY.backOnFirstCard : COPY.backOnCard)}
@@ -402,7 +415,8 @@ function StartupCover({ warm, color, onLift }: { warm: boolean; color: string; o
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  top: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
+  // Side padding keeps the daily chip and banners clear of the settings button.
+  top: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', paddingHorizontal: 52 },
   title: { fontSize: 30, fontWeight: '800', color: colors.ink },
   coins: { fontSize: 16, fontWeight: '700', color: colors.ink, marginTop: 4 },
   doneBanner: { fontSize: 16, fontWeight: '800', color: colors.ink, backgroundColor: colors.paper, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, marginHorizontal: 12, overflow: 'hidden', textAlign: 'center' },
@@ -410,6 +424,8 @@ const styles = StyleSheet.create({
   dailyText: { flexShrink: 1, fontSize: 14, fontWeight: '800', color: colors.ink },
   freeButton: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 14 },
   freeText: { fontSize: 14, fontWeight: '800', color: colors.lake, textDecorationLine: 'underline' },
+  settings: { position: 'absolute', right: 8, width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper },
+  settingsText: { fontSize: 24, color: colors.ink },
   debugWrap: { position: 'absolute', left: 8, maxWidth: 230 },
   debug: { marginTop: 4, fontSize: 14, textDecorationLine: 'underline' },
   cover: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
