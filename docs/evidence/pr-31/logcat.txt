@@ -1,0 +1,17 @@
+12-29 19:27:11.109  3319  3471 I ReactNativeJS: Running "main" with {"rootTag":1,"initialProps":{"exp":{"initialUri":"exp://127.0.0.1:8081","shell":false,"manifestString":"{\"id\":\"3dbe6cbb-be94-40df-bc01-5cbe7cc967d4\"
+12-29 19:27:12.206  3319  3471 I ReactNativeJS: [analytics] tutorial_begin {"sec_since_open":0.6}
+12-29 19:28:12.535  3319  3471 I ReactNativeJS: [analytics] perf_sample {"fps_avg":18.6,"fps_p5":8.1,"device_tier":"low","quality_level":"dpr2"}
+12-29 19:28:17.586  3695  3822 I ReactNativeJS: Running "main" with {"rootTag":1,"initialProps":{"exp":{"initialUri":"exp://127.0.0.1:8081","shell":false,"manifestString":"{\"id\":\"11eee27e-44d6-4c32-a9ef-2793525b6cbf\"
+12-29 19:28:25.134  3695  3822 I ReactNativeJS: [analytics] tutorial_step {"step":1,"name":"cast","sec_since_open":6.7}
+12-29 19:29:22.351  3695  3822 I ReactNativeJS: [analytics] perf_sample {"fps_avg":16.9,"fps_p5":6.7,"device_tier":"low","quality_level":"dpr2"}
+12-29 19:29:34.371  3695  3822 I ReactNativeJS: [analytics] tutorial_step {"step":2,"name":"hook","sec_since_open":76}
+12-29 19:29:43.594  3695  3822 I ReactNativeJS: [analytics] tutorial_step {"step":3,"name":"reel","sec_since_open":85.2}
+12-29 19:31:25.239  3695  3822 I ReactNativeJS: [analytics] loop_complete {"kind":"trophy_kept","species":"largemouth_bass","rarity":"common","weight_lb_x10":48,"first":true}
+12-29 19:31:25.262  3695  3822 I ReactNativeJS: [analytics] tutorial_step {"step":4,"name":"keep","sec_since_open":186.8}
+12-29 19:31:25.282  3695  3822 I ReactNativeJS: [analytics] tutorial_step {"step":5,"name":"mount","sec_since_open":186.9}
+12-29 19:31:25.284  3695  3822 I ReactNativeJS: [analytics] first_reward_claimed {"reward":"first_trophy","species":"largemouth_bass","xp":10,"sec_since_open":186.9}
+12-29 19:31:25.284  3695  3822 I ReactNativeJS: [analytics] tutorial_complete {"sec_since_open":186.9}
+12-29 19:32:19.241  3695  3822 I ReactNativeJS: [analytics] loop_complete {"kind":"session_summary","casts":1,"catches":1,"escaped":0,"missed":0,"kept":1,"released":0,"sold":0,"coins":0,"xp":10,"best_lb_x10":48,"duration
+12-29 19:33:02.299  3695  3822 I ReactNativeJS: [analytics] source_survey_shown {"trigger":"first_session_complete"}
+12-29 19:33:24.514  3695  3822 I ReactNativeJS: [analytics] source_survey_answered {"answer":"friend_link"}
+12-29 19:33:45.821  4247  4353 I ReactNativeJS: Running "main" with {"rootTag":1,"initialProps":{"exp":{"initialUri":"exp://127.0.0.1:8081","shell":false,"manifestString":"{\"id\":\"645ff6c8-ae6b-4630-b68b-564ee32f0503\"

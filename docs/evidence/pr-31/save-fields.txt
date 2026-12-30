@@ -1,0 +1,4 @@
+Save fields read from Expo Go AsyncStorage (adb root, catalystLocalStorage key trophylake.save) after answering:
+"completedAt":1798590776895   (2026-12-29T19:32:56.895Z, set by debug first_session_done)
+"surveyShownAt":1798590782239 (2026-12-29T19:33:02.239Z)
+"foundUs":"friend_link"
