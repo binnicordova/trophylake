@@ -1,0 +1,18 @@
+# "Where did you find us?" shows once ever, 1.2 s after the lake goes quiet once
+# first_session_complete has fired. Skip it if it comes up, so it can't swallow the next gesture.
+appId: host.exp.exponent
+---
+- extendedWaitUntil:
+    visible:
+      id: survey-sheet
+    timeout: 4000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: survey-sheet
+    commands:
+      - tapOn:
+          id: survey-skip
+      - assertNotVisible:
+          id: survey-sheet

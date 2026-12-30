@@ -500,7 +500,19 @@ describe('debug bridge', () => {
     expect(parseDebugCommand({ cmd: 'force_bite' })).toEqual({ type: 'force_bite' });
     expect(parseDebugCommand({ cmd: 'auto_reel' })).toEqual({ type: 'auto_reel', on: true });
     expect(parseDebugCommand({ cmd: 'auto_reel', on: '0' })).toEqual({ type: 'auto_reel', on: false });
+    expect(parseDebugCommand({ cmd: 'first_session_done' })).toEqual({ type: 'first_session_done' });
     expect(parseDebugCommand({ cmd: 'rm -rf' })).toBeNull();
+  });
+
+  it('first_session_done opens the starter window now, once', async () => {
+    const { bridge, store } = await setup();
+    expect(store.getState().firstSession.completedAt).toBeNull();
+    expect(bridge.run({ type: 'first_session_done' })).toEqual({ ok: true });
+    const at = new Date('2027-01-18T10:00:00Z').getTime();
+    expect(store.getState().firstSession.completedAt).toBe(at);
+    store.setState({ firstSession: { ...store.getState().firstSession, completedAt: at - 1000 } });
+    bridge.run({ type: 'first_session_done' });
+    expect(store.getState().firstSession.completedAt).toBe(at - 1000);
   });
 
   it('reports state and runs commands', async () => {

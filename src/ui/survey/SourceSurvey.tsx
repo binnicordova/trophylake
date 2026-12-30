@@ -1,10 +1,10 @@
 import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { getRepos } from '../../data';
 import { shouldShowSourceSurvey, type FoundUs } from '../../game/session';
 import { useGameStore } from '../../state';
+import { BottomSheet } from '../components/BottomSheet';
 import { colors } from '../theme';
 import { logSurveyAnswered, logSurveyShown, SURVEY_COPY, SURVEY_OPTIONS } from './survey';
 
@@ -13,27 +13,22 @@ const SURVEY_DELAY_MS = 1200;
 
 /** The sheet (design §4 screen 13): 9 rows of 48 dp, a tap submits, Skip (or Back) closes it. */
 export function SourceSurveySheet({ visible, onAnswer, onSkip }: { visible: boolean; onAnswer(answer: FoundUs): void; onSkip(): void }) {
-  const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onSkip} statusBarTranslucent>
-      <View style={styles.backdrop}>
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]} testID="survey-sheet">
-          <Text style={styles.title}>{SURVEY_COPY.title}</Text>
-          <Text style={styles.body}>{SURVEY_COPY.body}</Text>
-          <ScrollView style={styles.list} accessibilityRole="radiogroup">
-            {SURVEY_OPTIONS.map((o) => (
-              <Pressable key={o.value} onPress={() => onAnswer(o.value)} style={styles.row} accessibilityRole="radio" accessibilityState={{ selected: false }} testID={`survey-${o.value}`}>
-                <View style={styles.radio} />
-                <Text style={styles.rowText}>{o.label}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-          <Pressable onPress={onSkip} style={styles.skip} accessibilityRole="button" testID="survey-skip">
-            <Text style={styles.skipText}>{SURVEY_COPY.skip}</Text>
+    <BottomSheet visible={visible} onClose={onSkip} style={styles.sheet} testID="survey-sheet">
+      <Text style={styles.title}>{SURVEY_COPY.title}</Text>
+      <Text style={styles.body}>{SURVEY_COPY.body}</Text>
+      <ScrollView style={styles.list} accessibilityRole="radiogroup">
+        {SURVEY_OPTIONS.map((o) => (
+          <Pressable key={o.value} onPress={() => onAnswer(o.value)} style={styles.row} accessibilityRole="radio" accessibilityState={{ checked: false }} testID={`survey-${o.value}`}>
+            <View style={styles.radio} />
+            <Text style={styles.rowText}>{o.label}</Text>
           </Pressable>
-        </View>
-      </View>
-    </Modal>
+        ))}
+      </ScrollView>
+      <Pressable onPress={onSkip} style={styles.skip} accessibilityRole="button" testID="survey-skip">
+        <Text style={styles.skipText}>{SURVEY_COPY.skip}</Text>
+      </Pressable>
+    </BottomSheet>
   );
 }
 
@@ -73,8 +68,7 @@ export function SourceSurveyGate() {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20, 48, 58, 0.45)' },
-  sheet: { maxHeight: '88%', backgroundColor: colors.paper, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 18 },
+  sheet: { maxHeight: '88%' },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink },
   body: { marginTop: 4, fontSize: 15, lineHeight: 21, color: colors.inkMuted },
   list: { marginTop: 10 },

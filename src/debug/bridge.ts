@@ -11,7 +11,9 @@ export type DebugCommand =
   | { type: 'set_date_seed'; dateKey: DateKey | null }
   | { type: 'grant_coins'; amount: number }
   /** QA and fps runs: a bot holds the reel whenever the needle is below the sweet spot's centre. */
-  | { type: 'auto_reel'; on: boolean };
+  | { type: 'auto_reel'; on: boolean }
+  /** QA: mark `first_session_complete` as fired now, which opens the starter offer's 72 h window. No event is logged. */
+  | { type: 'first_session_done' };
 
 export interface DebugSnapshot {
   enabled: boolean;
@@ -47,6 +49,8 @@ export function parseDebugCommand(params: Record<string, string | string[] | und
     }
     case 'auto_reel':
       return { type: 'auto_reel', on: one('on') !== '0' && one('on') !== 'false' };
+    case 'first_session_done':
+      return { type: 'first_session_done' };
     case 'set_date_seed': {
       const date = one('date');
       if (!date || date === 'today') return { type: 'set_date_seed', dateKey: null };
@@ -77,6 +81,12 @@ export function createDebugBridge(deps: { store: GameStore; enabled: () => boole
       case 'auto_reel':
         autoReel = command.on;
         return { ok: true };
+      case 'first_session_done': {
+        if (!deps.store.getState().hydrated) return { ok: false, error: 'save not loaded' };
+        const fs = deps.store.getState().firstSession;
+        if (fs.completedAt === null) deps.store.setState({ firstSession: { ...fs, completedAt: (deps.now ?? (() => new Date()))().getTime() } });
+        return { ok: true };
+      }
       case 'force_bite':
         // The fishing loop subscribes with onForceBite while the line is out.
         if (biteListeners.size === 0) return { ok: false, error: 'no line in the water' };
