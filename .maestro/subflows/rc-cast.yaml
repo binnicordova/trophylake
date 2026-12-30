@@ -1,0 +1,17 @@
+# Release build: cast by swiping up from the ring itself (where it sits depends on the tab bar and
+# the phone's nav bar), then wait until the line is out.
+appId: com.binnicordova.trophylake
+---
+- extendedWaitUntil:
+    visible:
+      id: cast-ring
+    timeout: 15000
+- swipe:
+    from:
+      id: cast-ring
+    direction: UP
+    duration: 300
+- extendedWaitUntil:
+    notVisible:
+      id: cast-ring # the line is out
+    timeout: 10000

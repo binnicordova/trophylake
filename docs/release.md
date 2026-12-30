@@ -84,6 +84,27 @@ cd android
 - After that, upload with [`gpc`](../metadata/README.md), not `eas submit`. Run `gpc publish app-release.aab --track production --validate-only` first, then without `--validate-only`. Or upload a draft with `gpc releases upload app-release.aab --track production --status draft`.
 - A human sends the release for review.
 
+### QA APK: the release build with the debug bridge on (AIN-154)
+
+A store build has no debug bridge, and a scripted reel can't land a fish on it, so QA verifies the
+trophy card, share and survey with a **QA APK**: the same commit and the same Plan B steps as the
+RC, with `EXPO_PUBLIC_QA_BRIDGE=1` set for the Gradle build (Expo inlines it into the JS bundle).
+Build the store AAB/APK first, in a separate run **without** the variable; there the bridge is off and
+nothing can turn it on. Check the store APK shows "Debug bridge is off" before it ships (below).
+
+```sh
+export EXPO_PUBLIC_QA_BRIDGE=1
+cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
+cp app/build/outputs/apk/release/app-release.apk ../app-release-qa-<sha>.apk   # never upload this one
+unset EXPO_PUBLIC_QA_BRIDGE
+```
+
+- Check it: on the phone, `trophylake://debug` shows the debug state on the QA APK and "Debug
+  bridge is off" on the store APK.
+- Run it: `maestro --device R5CY83W6XZB test .maestro/release-rc.yaml` (fresh save, tutorial catch,
+  a second fish, the trophy card at 4:5 and 9:16 with the share sheet opened and closed with Back,
+  the source survey). Its analytics go to the live Firebase project like any release build.
+
 ## Store metadata
 
 The Play listing text and the Data safety answers live in [`metadata/`](../metadata/README.md) and sync with `gpc`. The privacy policy is `docs/privacy/index.html`, served by GitHub Pages at https://binnicordova.github.io/trophylake/privacy/. Share links go through https://binnicordova.github.io/trophylake/go/share/ (redirect to the Play listing with `referrer=utm_source%3Dshare`).

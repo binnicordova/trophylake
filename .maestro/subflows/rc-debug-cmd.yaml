@@ -1,0 +1,24 @@
+# Release build (QA APK) version of debug-cmd.yaml: runs one debug bridge command through the app's
+# own scheme, then goes back to the lake with the debug screen's Close button.
+#   - runFlow:
+#       file: subflows/rc-debug-cmd.yaml
+#       env:
+#         CMD: auto_reel
+appId: com.binnicordova.trophylake
+---
+- openLink: trophylake://debug?cmd=${CMD}
+- extendedWaitUntil:
+    visible:
+      id: debug-result # only on the bridge's own screen: "Debug bridge is off" has no result
+    timeout: 10000
+- assertVisible:
+    id: debug-result
+    text: '.*ok.*'
+- tapOn:
+    id: debug-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: home-coins
+    timeout: 10000

@@ -1,0 +1,21 @@
+# Release build, trophy card screen: tap Share, wait for the Android share sheet, then close it
+# with Back. Nothing in the sheet is ever tapped (no contact, no app).
+appId: com.binnicordova.trophylake
+---
+- assertVisible:
+    id: card-share
+- tapOn:
+    id: card-share
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+# The capture runs first, then the sheet covers our screen (card-share goes out of the hierarchy).
+- extendedWaitUntil:
+    notVisible:
+      id: card-share
+    timeout: 15000
+- takeScreenshot: rc-share-sheet
+- back
+- extendedWaitUntil:
+    visible:
+      id: card-share # back on our card, nothing shared
+    timeout: 10000
