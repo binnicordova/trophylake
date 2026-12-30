@@ -14,5 +14,7 @@ appId: host.exp.exponent
     commands:
       - tapOn:
           id: survey-skip
+          retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 500
       - assertNotVisible:
           id: survey-sheet

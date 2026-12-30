@@ -89,6 +89,7 @@ export function HomeScreen() {
       },
       onLanded: (fish) => useGameStore.getState().landCatch(fish),
       autoReel: () => debugBridge.autoReel(),
+      autoHook: () => debugBridge.autoHook(),
       // QA scripts and Maestro follow the loop through logcat.
       onCue: (cue: FishingCue, state: FishingState) => {
         if (debugBridge.isEnabled()) console.log('TL_CUE ' + cue);

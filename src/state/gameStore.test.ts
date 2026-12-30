@@ -500,6 +500,8 @@ describe('debug bridge', () => {
     expect(parseDebugCommand({ cmd: 'force_bite' })).toEqual({ type: 'force_bite' });
     expect(parseDebugCommand({ cmd: 'auto_reel' })).toEqual({ type: 'auto_reel', on: true });
     expect(parseDebugCommand({ cmd: 'auto_reel', on: '0' })).toEqual({ type: 'auto_reel', on: false });
+    expect(parseDebugCommand({ cmd: 'auto_hook' })).toEqual({ type: 'auto_hook', on: true });
+    expect(parseDebugCommand({ cmd: 'auto_hook', on: 'false' })).toEqual({ type: 'auto_hook', on: false });
     expect(parseDebugCommand({ cmd: 'first_session_done' })).toEqual({ type: 'first_session_done' });
     expect(parseDebugCommand({ cmd: 'rm -rf' })).toBeNull();
   });

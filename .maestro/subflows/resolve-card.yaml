@@ -4,6 +4,8 @@ appId: host.exp.exponent
 - tapOn:
     id: result-release
     optional: true
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - runFlow:
     when:
       visible:
@@ -11,3 +13,5 @@ appId: host.exp.exponent
     commands:
       - tapOn:
           id: result-keep
+          retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 500

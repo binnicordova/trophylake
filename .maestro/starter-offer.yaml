@@ -9,17 +9,19 @@
 #   EXPO_PUBLIC_REPOS=stub npx expo start --go
 #   adb -s <serial> reverse tcp:8081 tcp:8081
 #   maestro test .maestro/starter-offer.yaml --device <serial>
+# Metro on another port: `-e HOST=127.0.0.1:<port>` with `adb reverse tcp:<port> tcp:<port>` (on the
+# emulator, `-e HOST=10.0.2.2:<port>` needs no reverse).
 # `first_session_done` (debug bridge) stands in for the 2 fishing sessions and the Today's Lake
 # attempt spec §4 needs.
+# The debug bridge's `auto_hook` and `auto_reel` bots hook and reel, so the catch doesn't depend on
+# timing. Debug commands go back to the lake with the debug screen's Close, not Android back (AIN-129).
 appId: host.exp.exponent
 env:
-  HOST: 127.0.0.1:8081
+  # A plain value here would win over `-e HOST=…` in Maestro 2.1, so it's only the default.
+  HOST: ${HOST || '127.0.0.1:8081'}
 ---
-- stopApp
-- openLink: exp://${HOST}
-- extendedWaitUntil:
-    visible: 'Trophy Lake'
-    timeout: 120000 # a cold Expo Go start downloads the bundle
+- runFlow: subflows/open-lake.yaml
+# open-lake waits until the save has loaded, so the coach is up by now if it's coming.
 - runFlow:
     when:
       visible:
@@ -31,13 +33,22 @@ env:
       id: debug-result
       text: ok
     timeout: 10000
-- back
+- tapOn:
+    id: debug-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: home-coins
+    timeout: 10000
 # The source survey comes up on the quiet lake right after first_session_complete.
 - runFlow: subflows/skip-survey.yaml
 
 # Shop: the starter pinned at the top.
 - tapOn:
     id: tab-shop
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible:
       id: starter-offer
@@ -48,6 +59,8 @@ env:
 - takeScreenshot: starter-offer-shop
 - tapOn:
     id: starter-get
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible:
       id: fake-door-sheet
@@ -57,6 +70,8 @@ env:
 - takeScreenshot: starter-offer-sheet
 - tapOn:
     id: fake-door-notify
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - assertVisible:
     id: fake-door-toast # "Thanks! We'll give you a heads-up right here."
 - scrollUntilVisible:
@@ -65,20 +80,32 @@ env:
     direction: DOWN
 - tapOn:
     id: support-offer
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible:
       id: fake-door-sheet
     timeout: 5000
 - tapOn:
     id: fake-door-not-now
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - assertNotVisible:
     id: fake-door-sheet
 
 # Trophy card: a second catch's card shows the starter under it (once per app session).
 - tapOn:
     id: tab-lake
-- openLink: exp://${HOST}/--/debug?cmd=auto_reel
-- back
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: auto_reel
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: auto_hook
 - extendedWaitUntil:
     visible:
       id: cast-ring
@@ -87,20 +114,22 @@ env:
     start: 50%, 85%
     end: 50%, 55%
     duration: 300
-- openLink: exp://${HOST}/--/debug?cmd=force_bite
-- back
-- repeat:
-    while:
-      notVisible:
-        id: result-make-card
-    times: 15
-    commands:
-      - tapOn:
-          id: hook-button
-          optional: true
-          retryTapIfNoChange: false
+- extendedWaitUntil:
+    notVisible:
+      id: cast-ring # the line is out
+    timeout: 10000
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: force_bite
+- extendedWaitUntil:
+    visible:
+      id: result-make-card
+    timeout: 90000
 - tapOn:
     id: result-make-card
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - scrollUntilVisible:
     element:
       id: starter-offer
@@ -109,10 +138,14 @@ env:
 - takeScreenshot: starter-offer-trophy-card
 - tapOn:
     id: starter-not-now
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - assertNotVisible:
     id: starter-offer
 - tapOn:
     id: card-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 
 - openLink: exp://${HOST}/--/debug
 - extendedWaitUntil:
@@ -126,4 +159,11 @@ env:
 - assertVisible: '.*fake_door_response.*"offer":"support_us".*'
 - assertVisible: '.* offer_viewed .*support_us.*'
 - assertVisible: '.* offer_tapped .*support_us.*'
-- back
+- tapOn:
+    id: debug-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: home-coins
+    timeout: 10000

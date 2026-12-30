@@ -5,25 +5,32 @@
 #   EXPO_PUBLIC_REPOS=stub npx expo start --go
 #   adb -s <serial> reverse tcp:8081 tcp:8081
 #   maestro test .maestro/trophy-card.yaml --device <serial>
+# Metro on another port: `-e HOST=127.0.0.1:<port>` with `adb reverse tcp:<port> tcp:<port>`.
 # On the local repos the real view-shot capture runs and the Android share sheet opens; the flow
 # closes it with Back. Dev builds log `TL_CARD <format> <file>` for each capture.
+# The debug bridge's `auto_hook` and `auto_reel` bots hook and reel, so the catch doesn't depend on
+# timing (a Maestro tap on the live 3D screen can take longer than a bite window).
 appId: host.exp.exponent
 env:
-  HOST: 127.0.0.1:8081
+  # A plain value here would win over `-e HOST=…` in Maestro 2.1, so it's only the default.
+  HOST: ${HOST || '127.0.0.1:8081'}
 ---
-- stopApp
-- openLink: exp://${HOST}
-- extendedWaitUntil:
-    visible: 'Trophy Lake'
-    timeout: 120000 # a cold Expo Go start downloads the bundle
+- runFlow: subflows/open-lake.yaml
 # A fresh save starts with the tutorial: play the first session first (its first catch has no card).
+# open-lake waits until the save has loaded, so the coach is up by now if it's coming (AIN-129).
 - runFlow:
     when:
       visible:
         id: coach-1
     file: first-session.yaml
-- openLink: exp://${HOST}/--/debug?cmd=auto_reel
-- back
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: auto_reel
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: auto_hook
 - extendedWaitUntil:
     visible:
       id: cast-ring
@@ -32,21 +39,23 @@ env:
     start: 50%, 85%
     end: 50%, 55%
     duration: 300
-# Don't wait on a natural bite: the bridge bites while the line is out.
-- openLink: exp://${HOST}/--/debug?cmd=force_bite
-- back
-- repeat:
-    while:
-      notVisible:
-        id: result-make-card
-    times: 15
-    commands:
-      - tapOn:
-          id: hook-button
-          optional: true
-          retryTapIfNoChange: false
+- extendedWaitUntil:
+    notVisible:
+      id: cast-ring # the line is out
+    timeout: 10000
+# Don't wait on a natural bite: the bridge bites while the line is out, and the bots do the rest.
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: force_bite
+- extendedWaitUntil:
+    visible:
+      id: result-make-card
+    timeout: 90000
 - tapOn:
     id: result-make-card
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible:
       id: trophy-card
@@ -57,6 +66,8 @@ env:
 - takeScreenshot: trophy-card-4x5
 - tapOn:
     id: card-share
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - runFlow:
     when:
       notVisible:
@@ -65,9 +76,13 @@ env:
       - back
 - tapOn:
     id: card-format-9x16
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - takeScreenshot: trophy-card-9x16
 - tapOn:
     id: card-share
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - runFlow:
     when:
       notVisible:
@@ -76,6 +91,8 @@ env:
       - back
 - tapOn:
     id: card-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible:
       id: result-keep # the catch is still pending on the way back
@@ -87,4 +104,12 @@ env:
     timeout: 10000
 - assertVisible: '.*share_started.*'
 - assertVisible: '.*share_completed.*'
-- back
+# Close, not Android back: back from a deep-linked /debug can leave Expo Go (AIN-129).
+- tapOn:
+    id: debug-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: result-keep
+    timeout: 10000
