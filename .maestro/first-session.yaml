@@ -25,9 +25,12 @@ env:
     visible:
       id: cast-ring
     timeout: 10000
+# Cast: swipe up from the ring itself. It sits higher once the tab bar is in play, and how high
+# depends on the phone's screen and nav bar, so fixed screen percentages can miss it.
 - swipe:
-    start: 50%, 85%
-    end: 50%, 55%
+    from:
+      id: cast-ring
+    direction: UP
     duration: 300
 - extendedWaitUntil:
     visible:

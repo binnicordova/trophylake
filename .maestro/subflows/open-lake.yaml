@@ -3,7 +3,7 @@
 # - A cold Expo Go start downloads the bundle, so the wait is long.
 # - On a fresh Expo Go install, a one-time developer-menu intro covers the whole app (none of our
 #   testIDs are on screen). Its Continue opens the developer menu, which stays up until its Close.
-#   A slow emulator can also raise a "System UI isn't responding" dialog. All are dismissed here.
+#   Both are dismissed here. Nothing outside Expo Go is ever tapped: a system dialog fails the run.
 # - Right after `stopApp`, Expo Go has been seen to drop the link (its launcher screen closes and
 #   the home screen is left), so the link is sent again every few rounds. A running experience just
 #   comes to the front.
@@ -36,14 +36,6 @@ appId: host.exp.exponent
           commands:
             - tapOn:
                 text: Close
-                retryTapIfNoChange: false
-                waitToSettleTimeoutMs: 500
-      - runFlow:
-          when:
-            visible: ".*isn't responding"
-          commands:
-            - tapOn:
-                text: Wait
                 retryTapIfNoChange: false
                 waitToSettleTimeoutMs: 500
       - runFlow:

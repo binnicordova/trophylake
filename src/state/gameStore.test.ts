@@ -491,6 +491,19 @@ describe('debug bridge', () => {
     expect(store.getState().coins).toBe(SAVED_COINS + 500);
   });
 
+  it('turns the auto_reel and auto_hook bots off while the bridge is disabled', async () => {
+    let enabled = true;
+    const bridge = createDebugBridge({ store: createGameStore(new MemoryPlayerRepo()), enabled: () => enabled });
+    await flush();
+    expect(bridge.run({ type: 'auto_reel', on: true })).toEqual({ ok: true });
+    expect(bridge.run({ type: 'auto_hook', on: true })).toEqual({ ok: true });
+    expect(bridge.autoReel()).toBe(true);
+    expect(bridge.autoHook()).toBe(true);
+    enabled = false;
+    expect(bridge.autoReel()).toBe(false);
+    expect(bridge.autoHook()).toBe(false);
+  });
+
   it('parses deep-link commands', () => {
     expect(parseDebugCommand({ cmd: 'grant_coins', amount: '500' })).toEqual({ type: 'grant_coins', amount: 500 });
     expect(parseDebugCommand({ cmd: 'grant_coins', amount: '-5' })).toBeNull();
