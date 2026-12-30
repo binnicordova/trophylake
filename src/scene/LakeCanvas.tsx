@@ -7,6 +7,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber/native';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AppState, type AppStateStatus, PixelRatio, StyleSheet, View } from 'react-native';
+import { sceneCapture } from './capture';
 import { markPaused, markPerf, SLOW_FRAME_MS } from './frameStats';
 import { canvasBox, canvasScale, capFrame, FPS_CAP, newWarmGate, remountOnResume, shouldRender, warmStep } from './renderPolicy';
 
@@ -120,6 +121,7 @@ export function LakeCanvas({ children, remountFlag, background, focused = true, 
   useEffect(() => {
     if (!running) markPaused();
   }, [running]);
+  useEffect(() => () => sceneCapture.attach(null), []);
 
   return (
     <View
@@ -143,6 +145,7 @@ export function LakeCanvas({ children, remountFlag, background, focused = true, 
             frameloop="never"
             flat
             camera={{ fov: 42, near: 0.5, far: 120, position: [12, 10, 12] }}
+            onCreated={(state) => sceneCapture.attach(state.gl)}
           >
             {children}
             <WarmWatch onWarm={(info) => onWarmRef.current?.(info)} />

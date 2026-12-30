@@ -7,4 +7,4 @@ export const useGameStore = createGameStore(getRepos().player, {
 });
 
 export { attemptsOn, createGameStore, initialSave, selectLevel, SAVE_KEY, SAVE_VERSION } from './gameStore';
-export type { CatchRecord, GameState, GameStore, GameStoreOptions, LakeMode, SaveData, ScreenName } from './gameStore';
+export type { CardDraft, CatchRecord, GameState, GameStore, GameStoreOptions, LakeMode, SaveData, ScreenName } from './gameStore';

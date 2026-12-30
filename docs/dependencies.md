@@ -14,6 +14,8 @@ Add native modules only with `npx expo install <pkg>`, then add a row here. A mo
 | `expo-status-bar` | ~58.0.6 | yes | Included in Expo Go | Status bar style |
 | `expo-sharing` | ~58.0.25 | yes | Included in Expo Go | The trophy card share sheet (`ShareRepo`) |
 | `expo-clipboard` | ~58.0.4 | yes | Included in Expo Go | Copy for the daily lake line (`ShareRepo.copyText`) |
+| `react-native-view-shot` | 6.1.1 | yes | Included in Expo Go | Captures the trophy card frame (`ShareRepo.captureView`; capture proven in AIN-65) |
+| `qrcode` | ^1.5.4 | no | n/a (JS) | The trophy card QR code: only the matrix (`create`), drawn as one `react-native-svg` path |
 | `expo-updates` | ~58.0.25 | yes | Included in Expo Go (OTA is inactive there; `ExpoGoUpdatesRepo` reports `null`) | EAS Update in store builds (`UpdatesRepo`) |
 | `expo-gl` | ~58.0.4 | yes | Included in Expo Go | The WebGL context for the 3D scene (PR #6) |
 | `@react-native-async-storage/async-storage` | 2.2.0 | yes | Included in Expo Go | Local saves (`PlayerRepo`) |
@@ -25,7 +27,7 @@ Add native modules only with `npx expo install <pkg>`, then add a row here. A mo
 | `react-native-reanimated` | 4.7.1 | yes | Included in Expo Go | Not used by our code. A peer of expo-router (its drawer), so npm installs it anyway. It's pinned to the SDK 58 version (AIN-120) |
 | `react-native-worklets` | 0.13.3 | yes | Included in Expo Go | Not used by our code. A peer of reanimated and expo-modules-core. Pinned to the SDK 58 version (AIN-120): unpinned, npm picked 0.15.0, which crashed release JS in Expo Go and doesn't compile in a store build |
 | `@react-native-firebase/app` | 27.2.0 (pinned) | yes | **Not in Expo Go** (deliberate, founder decision 2026-12-25; AIN-75) | The Firebase core for Analytics and Crashlytics in store builds. `loadFirebase()` requires it lazily and skips it in Expo Go, which keeps the on-device log. Its config plugin needs `google-services.json` from `GOOGLE_SERVICES_JSON` (never committed; `app.config.js`) |
-| `@react-native-firebase/analytics` | 27.2.0 (pinned) | yes | **Not in Expo Go** (see above) | `FirebaseAnalyticsRepo`: the spec §7 events and user properties. `firebase.json` turns off advertising-ID and SSAID collection and ad signals; `AD_ID` is in `android.blockedPermissions` |
+| `@react-native-firebase/analytics` | 27.2.0 (pinned) | yes | **Not in Expo Go** (see above) | `FirebaseAnalyticsRepo`: the spec §7 events and user properties. `firebase.json` turns off advertising-ID and SSAID collection and ad signals; `AD_ID` and the SDK's own Privacy Sandbox `ACCESS_ADSERVICES_AD_ID` / `ACCESS_ADSERVICES_ATTRIBUTION` are in `android.blockedPermissions` |
 | `@react-native-firebase/crashlytics` | 27.2.0 (pinned) | yes | **Not in Expo Go** (see above) | `FirebaseCrashRepo`: handled errors and breadcrumbs. Uncaught JS errors go through React Native Firebase's own global handler |
 | `react-native` | 0.88.2 | yes | Bundled in Expo Go SDK 58 | Runtime |
 | `react` / `react-dom` | 19.3.0 | no | n/a (JS) | React. `react-dom` is pinned for expo-router's web peers |
@@ -34,12 +36,11 @@ Add native modules only with `npx expo install <pkg>`, then add a row here. A mo
 | `zustand` | ^5.1.1 | no | n/a (JS) | The game state store |
 
 ## Dev dependencies (not shipped)
-`typescript`, `@types/react`, `@types/three` (PR #6), `@types/jest`, `@types/node`, `eslint`, `eslint-config-expo`, `jest`, `jest-expo` and `@react-native/jest-preset`.
+`typescript`, `@types/react`, `@types/three` (PR #6), `@types/jest`, `@types/qrcode`, `@types/node`, `eslint`, `eslint-config-expo`, `jest`, `jest-expo` and `@react-native/jest-preset`.
 
 ## Not used yet (and why)
 | Module | Status |
 |---|---|
-| `react-native-view-shot` | Included in Expo Go. Comes with the trophy card PR (capture proven in AIN-65) |
 | Firebase (JS SDK or `@react-native-firebase/*`) | Waits for a Firebase project. `@react-native-firebase/*` isn't in Expo Go; which SDK the adapter uses is decided when the project exists |
 | `react-native-purchases` (RevenueCat) | Real purchases need a development build. Real IAP waits for the founder's payments profile; `FakeDoorCommerce` stands in |
 | Native video encoding (catch replay clip export) | Not in Expo Go. It waits for the first development build (spec §5) |

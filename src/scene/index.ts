@@ -1,4 +1,5 @@
 export { LakeCanvas, type LakeCanvasProps, type WarmInfo } from './LakeCanvas';
+export { sceneCapture, type SceneSnapshot } from './capture';
 export { LakeScene } from './LakeScene';
 export { frameStats, markPerf, perfMarks, recentFrameTimes, resetFrameStats, slowFrames, summarizeFrameTimes, type FpsSummary } from './frameStats';
 export { toScenePalette, PALETTE_ROLES, type ScenePalette } from './palette';
