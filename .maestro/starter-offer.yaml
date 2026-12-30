@@ -27,7 +27,9 @@ env:
     file: first-session.yaml
 - openLink: exp://${HOST}/--/debug?cmd=first_session_done
 - extendedWaitUntil:
-    visible: '.*"ok":true.*'
+    visible:
+      id: debug-result
+      text: ok
     timeout: 10000
 - back
 # The source survey comes up on the quiet lake right after first_session_complete.
