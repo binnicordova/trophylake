@@ -19,6 +19,7 @@ import { FishingHudConnected } from '../fishing/FishingHud';
 import { warmHaptics } from '../fishing/haptics';
 import { COPY } from '../fishing/hudModel';
 import { SessionTracker } from '../session/SessionTracker';
+import { SourceSurveyGate } from '../survey/SourceSurvey';
 import { colors } from '../theme';
 import { promptsCard } from '../card/cardModel';
 import { attemptsLeft, lakeFor, lakeTitle, nextDailyCast, TODAY_COPY } from '../today/todayModel';
@@ -346,6 +347,8 @@ export function HomeScreen() {
           </Link>
         </View>
       )}
+
+      <SourceSurveyGate />
 
       <StartupCover warm={warm} color={palette.sky} onLift={onCoverLift} />
     </View>
