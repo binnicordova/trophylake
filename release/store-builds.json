@@ -1,0 +1,4 @@
+{
+  "_doc": "Store binaries that EAS doesn't list (local Plan B builds). The v* tag guard in .github/workflows/eas-update.yml accepts their runtimes. See docs/release.md.",
+  "android": []
+}

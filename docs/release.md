@@ -28,7 +28,7 @@ Don't use OTA updates to add behaviour that store review would need to approve (
 ## Automated OTA (GitHub Actions, `.github/workflows/eas-update.yml`)
 
 - **Merge to `main`** → `eas update --channel preview` (Android). QA tests it on the preview APK.
-- **Push a tag `v*`** (for example `git tag v1.0.1 && git push origin v1.0.1`) → `eas update --channel production`. Before publishing, the job checks that a finished production build has the same runtime (fingerprint) as the tagged commit. If none does, or if the fingerprint or the EAS query fails, the job fails without publishing.
+- **Push a tag `v*`** (for example `git tag v1.0.1 && git push origin v1.0.1`) → `eas update --channel production`. Before publishing, the job checks that a store binary has the same runtime (fingerprint) as the tagged commit: either a production entry in [`release/store-builds.json`](../release/store-builds.json) (local Plan B builds, which EAS never lists) or a finished EAS production build. If neither matches, or if the fingerprint, that file or the EAS query fails, the job fails without publishing.
 - Needs the repository secret **`EXPO_TOKEN`**. Without it the workflow is skipped with a warning.
   Founder step: expo.dev → Account settings → **Access tokens → Create token** (`github-actions-trophylake`), then GitHub → `binnicordova/trophylake` → Settings → Secrets and variables → Actions → **New repository secret** `EXPO_TOKEN`.
 
@@ -83,6 +83,11 @@ cd android
 - The **first** upload of a new Android app is manual, in Play Console: Production → Create new release.
 - After that, upload with [`gpc`](../metadata/README.md), not `eas submit`. Run `gpc publish app-release.aab --track production --validate-only` first, then without `--validate-only`. Or upload a draft with `gpc releases upload app-release.aab --track production --status draft`.
 - A human sends the release for review.
+- **Record every Plan B binary** in [`release/store-builds.json`](../release/store-builds.json), in a PR right after the upload. EAS doesn't know local builds, so without the record the `v*` guard refuses every production update for that binary. EAS builds need no record.
+  ```json
+  { "version": "1.0.0", "versionCode": 1, "channel": "production", "runtimeVersion": "<40-hex fingerprint>", "commit": "<full SHA the binary was built from>", "uploaded": "YYYY-MM-DD" }
+  ```
+  Take `runtimeVersion` from the binary, not from memory: `unzip -p app-release.aab base/assets/fingerprint` (`unzip -p app-release.apk assets/fingerprint` for an APK). The manifest's `expo.modules.updates.EXPO_RUNTIME_VERSION` is `file:fingerprint`, which points at that asset. It must equal what CI computes on that commit, `npx expo-updates fingerprint:generate --platform android | jq -r .hash` with `GOOGLE_SERVICES_JSON` and `TL_UPDATES_CHANNEL` unset. If they differ, don't record it: find out why first, because updates from that commit would never reach the binary.
 
 ## Store metadata
 
