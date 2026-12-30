@@ -40,4 +40,8 @@ export class StubShareRepo implements ShareRepo {
     this.shared.push({ kind: 'copy', payload: text, surface });
     return true;
   }
+
+  async captureView(_view: unknown, size: { width: number; height: number }): Promise<string> {
+    return `stub://card-${size.width}x${size.height}.png`;
+  }
 }

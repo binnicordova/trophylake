@@ -6,7 +6,7 @@ Trophy Lake is **OTA-first**: most changes reach players as EAS Updates without 
 - Channels: `preview` (internal APK builds, QA) and `production` (Google Play builds).
 - `runtimeVersion: { "policy": "fingerprint" }`: the runtime is a hash of the native project. An update only installs on binaries with the same fingerprint, so a JS update can never reach an older binary that lacks a native module it needs.
 - Android `versionCode` lives on EAS (`appVersionSource: remote`) and auto-increments on every production build. `expo.version` in `app.json` is the user-visible version name.
-- Signing: EAS-managed upload keystore (remote credentials). Google Play App Signing holds the app signing key.
+- Signing: Google Play App Signing holds the app signing key. v1.0.0 is a local (Plan B) build signed with our own upload key (`plugins/withReleaseSigning.js`); once the Expo sign-in exists, import that same keystore into EAS (`eas credentials -p android`) so EAS builds keep using it.
 - Free tier only: no paid EAS plan and no payment method. Cloud builds use the free queue.
 
 ## Decision rule: OTA update or new store build?
@@ -40,6 +40,11 @@ Once a native change merges to `main`, `main` has a new fingerprint, and updates
 
 ## New store build (native changes)
 
+**Firebase config (both plans).** Store builds include Firebase Analytics and Crashlytics, so `npx expo prebuild` needs `google-services.json`. It is never committed: point `GOOGLE_SERVICES_JSON` at a copy outside the repo (`app.config.js`). Without it, prebuild stops with "Path to google-services.json is not defined".
+- **Plan A:** an EAS file variable, created once: `HOME=/Users/binnicordova eas env:create --name GOOGLE_SERVICES_JSON --type file --value <path outside the repo> --visibility secret --environment production --environment preview`.
+- **Plan B:** download it from the Firebase Management API (`projects/trophylake-game/androidApps/<app id>/config`, with `gcloud auth print-access-token`) into a folder outside the repo, `chmod 600`, then `export GOOGLE_SERVICES_JSON=<that path>`. Delete it after the build.
+- `fingerprint.config.js` leaves the file out of the runtime fingerprint, so CI (no file) and the build machine compute the same runtime. Check with `npx expo-updates fingerprint:generate --platform android`, with and without the variable.
+
 **Plan A: EAS cloud builds on the free tier.** These need an Expo sign-in (`eas whoami` → `llaapp`):
 
 ```sh
@@ -53,17 +58,24 @@ HOME=/Users/binnicordova NODE_USE_ENV_PROXY=1 eas build -p android --profile pro
 export NODE_USE_ENV_PROXY=1 ANDROID_HOME=/opt/homebrew/share/android-commandlinetools ANDROID_SDK_ROOT=/opt/homebrew/share/android-commandlinetools
 export JAVA_HOME=$(/usr/libexec/java_home -v 17) GRADLE_USER_HOME=<workspace>/gradle-home
 export GRADLE_OPTS="-Dhttps.proxyHost=192.168.49.1 -Dhttps.proxyPort=8000 -Dhttp.proxyHost=192.168.49.1 -Dhttp.proxyPort=8000 -Dhttp.nonProxyHosts=localhost|127.0.0.1 -Dorg.gradle.jvmargs=-Xmx4g"
-npm ci && npx expo prebuild --platform android --clean --no-install   # prebuild rewrites the android/ios scripts in package.json: don't commit that
+npm ci && TL_UPDATES_CHANNEL=production npx expo prebuild --platform android --clean --no-install   # prebuild rewrites the android/ios scripts in package.json: don't commit that
 cd android
 ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a   # quick release APK to smoke-test on the emulator
 ./gradlew :app:bundleRelease                                          # the AAB, all 4 ABIs: app/build/outputs/bundle/release/app-release.aab
 ```
 
-- **Signing:** the prebuild template signs `release` with the **debug key**. For Google Play, sign with the upload key from the release-prep notes (AIN-70 §6c, steps 5 and 6): the keystore lives outside the repo, and the passwords come from environment variables. Play App Signing holds the app signing key, so on the first upload keep "Use Google-generated key".
-- **OTA channel:** a local build has no channel header. Before building, set the manifest meta-data `expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY` to `{"expo-channel-name":"production"}`. Without it the binary never receives EAS Updates.
+- **Signing (`plugins/withReleaseSigning.js`):** the prebuild template signs `release` with the debug key. When the Gradle property `TL_UPLOAD_STORE_FILE` is set, the plugin signs it with the **upload key** instead. The keystore lives outside the repo (`/Users/binnicordova/Keys/trophylake/upload.p12`, backup under `~/Library/Application Support/AppBuilding/keys-backup/trophylake/`) and its password only in the login keychain (`trophylake-upload-keystore`). Play App Signing holds the app signing key, so on the first upload keep "Use Google-generated key".
+  ```sh
+  export KS_PW="$(security find-generic-password -s trophylake-upload-keystore -a upload -w /Users/binnicordova/Library/Keychains/login.keychain-db)"
+  export ORG_GRADLE_PROJECT_TL_UPLOAD_STORE_FILE=/Users/binnicordova/Keys/trophylake/upload.p12 \
+         ORG_GRADLE_PROJECT_TL_UPLOAD_STORE_PASSWORD="$KS_PW" ORG_GRADLE_PROJECT_TL_UPLOAD_KEY_PASSWORD="$KS_PW"
+  # ... build ..., then:
+  unset KS_PW ORG_GRADLE_PROJECT_TL_UPLOAD_STORE_PASSWORD ORG_GRADLE_PROJECT_TL_UPLOAD_KEY_PASSWORD
+  ```
+- **OTA channel (`plugins/withUpdatesChannel.js`):** a local build has no channel header unless you prebuild with `TL_UPDATES_CHANNEL=production npx expo prebuild --platform android --clean --no-install`. The plugin then sets the manifest meta-data `expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY` to `{"expo-channel-name":"production"}`, as EAS Build does. Without it the binary never receives EAS Updates. The variable is read at prebuild time, so it doesn't change the runtime fingerprint.
 - **versionCode:** a local build takes `android.versionCode` from `app.json`, while EAS uses its remote counter. After a local upload, run `eas build:version:set` past it.
 - **Check before uploading:**
-  - `bundletool dump manifest --bundle app-release.aab`: package, versionCode, no `AD_ID`, the update URL and channel.
+  - `bundletool dump manifest --bundle app-release.aab`: package, versionCode, no `AD_ID` and no `ACCESS_ADSERVICES_*`, the update URL and channel.
   - `jarsigner -verify -verbose:summary -certs app-release.aab`: the upload cert, not `CN=Android Debug`.
   - `gpc preflight app-release.aab`. Its "16KB alignment" critical lists only 32-bit libraries (armeabi-v7a, x86). Google's 16 KB rule covers 64-bit only, and the arm64-v8a and x86_64 libraries are aligned.
 
@@ -83,5 +95,5 @@ Check these on every release candidate. If one isn't true, the privacy policy is
 - [ ] **Google Ads Data Processing Terms accepted:** GA Admin → **Account settings** → Data processing terms. Without them Google doesn't process the Analytics data as our processor.
 - [ ] **GA data retention:** event data **2 months**, user data **14 months** (the policy states both). GA Admin → Data collection and modification → **Data retention**.
 - [ ] **Google signals is off**, and the GA property has **no Google Ads or AdMob link** (GA Admin → Product links). Otherwise "Advertising features … are turned off" is false.
-- [ ] **No advertising ID:** the release build sets `google_analytics_adid_collection_enabled=false` and `google_analytics_default_allow_ad_personalization_signals=false`, and `com.google.android.gms.permission.AD_ID` is in `android.blockedPermissions`. Confirm in the AAB manifest with `bundletool dump manifest --bundle <file>.aab`.
+- [ ] **No advertising ID:** `firebase.json` sets `google_analytics_adid_collection_enabled`, `google_analytics_ssaid_collection_enabled` and the `analytics_default_allow_ad_*` flags to `false`, and `com.google.android.gms.permission.AD_ID`, `android.permission.ACCESS_ADSERVICES_AD_ID` and `android.permission.ACCESS_ADSERVICES_ATTRIBUTION` are in `android.blockedPermissions`. The Firebase Analytics SDK (`play-services-measurement-api`) declares the two Privacy Sandbox `ACCESS_ADSERVICES_*` permissions itself, so without the block they reach the store manifest. Confirm in the AAB manifest with `bundletool dump manifest --bundle <file>.aab`.
 - [ ] **Analytics sends only the spec §7 events and user properties** (`src/data/types.ts`). There are no user IDs or free text in Crashlytics custom keys.
