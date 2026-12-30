@@ -9,8 +9,7 @@
 #   EXPO_PUBLIC_REPOS=stub npx expo start --go
 #   adb -s <serial> reverse tcp:8081 tcp:8081
 #   maestro test .maestro/starter-offer.yaml --device <serial>
-# Metro on another port: `-e HOST=127.0.0.1:<port>` with `adb reverse tcp:<port> tcp:<port>` (on the
-# emulator, `-e HOST=10.0.2.2:<port>` needs no reverse).
+# Metro on another port: `-e HOST=127.0.0.1:<port>` with `adb reverse tcp:<port> tcp:<port>`.
 # `first_session_done` (debug bridge) stands in for the 2 fishing sessions and the Today's Lake
 # attempt spec §4 needs.
 # The debug bridge's `auto_hook` and `auto_reel` bots hook and reel, so the catch doesn't depend on
@@ -37,12 +36,13 @@ env:
     id: debug-close
     retryTapIfNoChange: false
     waitToSettleTimeoutMs: 500
+# The source survey comes up on the quiet lake right after first_session_complete, and its sheet
+# hides the lake, so skip it before waiting for the lake.
+- runFlow: subflows/skip-survey.yaml
 - extendedWaitUntil:
     visible:
       id: home-coins
     timeout: 10000
-# The source survey comes up on the quiet lake right after first_session_complete.
-- runFlow: subflows/skip-survey.yaml
 
 # Shop: the starter pinned at the top.
 - tapOn:
@@ -110,9 +110,12 @@ env:
     visible:
       id: cast-ring
     timeout: 15000
+# Cast: swipe up from the ring itself. It sits higher once the tab bar is in play, and how high
+# depends on the phone's screen and nav bar, so fixed screen percentages can miss it.
 - swipe:
-    start: 50%, 85%
-    end: 50%, 55%
+    from:
+      id: cast-ring
+    direction: UP
     duration: 300
 - extendedWaitUntil:
     notVisible:

@@ -11,7 +11,7 @@ import { colors } from '../theme';
  * Back to the lake. A deep-linked `/debug` can be the only route in the stack, where Android back
  * would leave Expo Go, so pop to `/` if it's below us and replace this screen with it if not.
  */
-export function closeDebug() {
+function closeDebug() {
   router.dismissTo('/');
 }
 
