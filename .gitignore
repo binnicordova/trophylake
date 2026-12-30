@@ -52,3 +52,8 @@ credentials.json
 # Firebase config: never committed (GOOGLE_SERVICES_JSON points at a copy outside the repo)
 google-services.json
 GoogleService-Info.plist
+
+# build outputs: QA APKs and store bundles never go in the repo
+*.apk
+*.aab
+*.apks
