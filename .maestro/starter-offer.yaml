@@ -121,10 +121,9 @@ env:
     notVisible:
       id: cast-ring # the line is out
     timeout: 10000
-- runFlow:
-    file: subflows/debug-cmd.yaml
-    env:
-      CMD: force_bite
+# No force_bite here (AIN-159): a natural bite can land before the debug link opens, auto_hook
+# hooks it at once and force_bite then fails with "no line in the water". The bots land the
+# natural bite (4-12 s) well inside the wait below.
 - extendedWaitUntil:
     visible:
       id: result-make-card
