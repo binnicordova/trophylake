@@ -156,10 +156,19 @@ appId: com.binnicordova.trophylake
       notVisible:
         id: survey-sheet
     commands:
-      - runFlow:
-          file: subflows/rc-debug-cmd.yaml
-          env:
-            CMD: first_session_done
+      # Inline, not rc-debug-cmd.yaml: the survey modal comes up on Close and hides home-coins.
+      - openLink: trophylake://debug?cmd=first_session_done
+      - extendedWaitUntil:
+          visible:
+            id: debug-result
+          timeout: 10000
+      - assertVisible:
+          id: debug-result
+          text: '.*ok.*'
+      - tapOn:
+          id: debug-close
+          retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 500
       - extendedWaitUntil:
           visible:
             id: survey-sheet
