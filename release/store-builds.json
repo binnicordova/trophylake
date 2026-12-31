@@ -1,4 +1,13 @@
 {
   "_doc": "Store binaries that EAS doesn't list (local Plan B builds). The v* tag guard in .github/workflows/eas-update.yml accepts their runtimes. See docs/release.md.",
-  "android": []
+  "android": [
+    {
+      "version": "1.0.0",
+      "versionCode": 1,
+      "channel": "production",
+      "runtimeVersion": "af5fc8c918032b067988bde3c2196e32492aece1",
+      "commit": "38bcd68e4093f7f8e11064e6392ac542961504b4",
+      "uploaded": "2026-12-31"
+    }
+  ]
 }
