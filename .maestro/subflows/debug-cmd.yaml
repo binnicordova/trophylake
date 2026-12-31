@@ -1,0 +1,22 @@
+# Runs one debug bridge command through the deep link, then goes back to the lake with the debug
+# screen's Close button. Not Android back: a deep-linked /debug can be the only route in the stack,
+# and back from there leaves Expo Go (AIN-129).
+#   - runFlow:
+#       file: subflows/debug-cmd.yaml
+#       env:
+#         CMD: auto_reel
+appId: host.exp.exponent
+---
+- openLink: exp://${HOST}/--/debug?cmd=${CMD}
+- extendedWaitUntil:
+    visible:
+      id: debug-close
+    timeout: 10000
+- tapOn:
+    id: debug-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: home-coins
+    timeout: 10000

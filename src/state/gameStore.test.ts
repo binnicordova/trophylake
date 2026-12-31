@@ -97,13 +97,15 @@ describe('game store', () => {
         fishingSessions: catchesTotal > 0 ? 1 : 0,
         firstDailyAttemptAt: null,
         completedAt: null,
+        surveyShownAt: null,
+        foundUs: null,
       });
     }
   });
 
   it('checks a saved firstSession and clamps the tutorial step', async () => {
     const repo = new MemoryPlayerRepo();
-    const firstSession = { firstOpenDay: '2026-12-26', lastOpenDay: '20261227', tutorialStep: 99, firstRewardAt: 'soon', fishingSessions: 2.5, completedAt: 'yes' };
+    const firstSession = { firstOpenDay: '2026-12-26', lastOpenDay: '20261227', tutorialStep: 99, firstRewardAt: 'soon', fishingSessions: 2.5, completedAt: 'yes', surveyShownAt: 'now', foundUs: 'billboard' };
     await repo.save(SAVE_KEY, JSON.stringify({ state: { catchesTotal: 1, firstSession }, version: SAVE_VERSION }));
     const store = createGameStore(repo);
     await flush();
@@ -115,7 +117,24 @@ describe('game store', () => {
       fishingSessions: 2,
       firstDailyAttemptAt: null,
       completedAt: null,
+      surveyShownAt: null,
+      foundUs: null,
     });
+  });
+
+  it('shows the source survey once and keeps one answer, across a relaunch', async () => {
+    const repo = new MemoryPlayerRepo();
+    const store = createGameStore(repo);
+    await flush();
+    expect(store.getState().markSourceSurveyShown(1000)).toBe(true);
+    expect(store.getState().markSourceSurveyShown(2000)).toBe(false);
+    expect(store.getState().answerSourceSurvey('nope' as never)).toBe(false);
+    expect(store.getState().answerSourceSurvey('friend_link')).toBe(true);
+    expect(store.getState().answerSourceSurvey('tiktok')).toBe(false);
+    await flush();
+    const again = createGameStore(repo);
+    await flush();
+    expect(again.getState().firstSession).toMatchObject({ surveyShownAt: 1000, foundUs: 'friend_link' });
   });
 
   it('records opens per UTC day and moves the tutorial forward in order only', () => {
@@ -472,6 +491,19 @@ describe('debug bridge', () => {
     expect(store.getState().coins).toBe(SAVED_COINS + 500);
   });
 
+  it('turns the auto_reel and auto_hook bots off while the bridge is disabled', async () => {
+    let enabled = true;
+    const bridge = createDebugBridge({ store: createGameStore(new MemoryPlayerRepo()), enabled: () => enabled });
+    await flush();
+    expect(bridge.run({ type: 'auto_reel', on: true })).toEqual({ ok: true });
+    expect(bridge.run({ type: 'auto_hook', on: true })).toEqual({ ok: true });
+    expect(bridge.autoReel()).toBe(true);
+    expect(bridge.autoHook()).toBe(true);
+    enabled = false;
+    expect(bridge.autoReel()).toBe(false);
+    expect(bridge.autoHook()).toBe(false);
+  });
+
   it('parses deep-link commands', () => {
     expect(parseDebugCommand({ cmd: 'grant_coins', amount: '500' })).toEqual({ type: 'grant_coins', amount: 500 });
     expect(parseDebugCommand({ cmd: 'grant_coins', amount: '-5' })).toBeNull();
@@ -481,7 +513,21 @@ describe('debug bridge', () => {
     expect(parseDebugCommand({ cmd: 'force_bite' })).toEqual({ type: 'force_bite' });
     expect(parseDebugCommand({ cmd: 'auto_reel' })).toEqual({ type: 'auto_reel', on: true });
     expect(parseDebugCommand({ cmd: 'auto_reel', on: '0' })).toEqual({ type: 'auto_reel', on: false });
+    expect(parseDebugCommand({ cmd: 'auto_hook' })).toEqual({ type: 'auto_hook', on: true });
+    expect(parseDebugCommand({ cmd: 'auto_hook', on: 'false' })).toEqual({ type: 'auto_hook', on: false });
+    expect(parseDebugCommand({ cmd: 'first_session_done' })).toEqual({ type: 'first_session_done' });
     expect(parseDebugCommand({ cmd: 'rm -rf' })).toBeNull();
+  });
+
+  it('first_session_done opens the starter window now, once', async () => {
+    const { bridge, store } = await setup();
+    expect(store.getState().firstSession.completedAt).toBeNull();
+    expect(bridge.run({ type: 'first_session_done' })).toEqual({ ok: true });
+    const at = new Date('2027-01-18T10:00:00Z').getTime();
+    expect(store.getState().firstSession.completedAt).toBe(at);
+    store.setState({ firstSession: { ...store.getState().firstSession, completedAt: at - 1000 } });
+    bridge.run({ type: 'first_session_done' });
+    expect(store.getState().firstSession.completedAt).toBe(at - 1000);
   });
 
   it('reports state and runs commands', async () => {

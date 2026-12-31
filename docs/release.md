@@ -60,8 +60,10 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 17) GRADLE_USER_HOME=<workspace>/gr
 export GRADLE_OPTS="-Dhttps.proxyHost=192.168.49.1 -Dhttps.proxyPort=8000 -Dhttp.proxyHost=192.168.49.1 -Dhttp.proxyPort=8000 -Dhttp.nonProxyHosts=localhost|127.0.0.1 -Dorg.gradle.jvmargs=-Xmx4g"
 npm ci && TL_UPDATES_CHANNEL=production npx expo prebuild --platform android --clean --no-install   # prebuild rewrites the android/ios scripts in package.json: don't commit that
 cd android
-./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a   # quick release APK to smoke-test on the emulator
-./gradlew :app:bundleRelease                                          # the AAB, all 4 ABIs: app/build/outputs/bundle/release/app-release.aab
+# --rerun rebuilds the JS bundle every time: Gradle doesn't track EXPO_PUBLIC_* variables, so
+# without it a build can reuse the previous run's bundle (for example a QA APK's, see "QA APK").
+./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease -PreactNativeArchitectures=arm64-v8a   # quick release APK to smoke-test on the phone
+./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:bundleRelease                                          # the AAB, all 4 ABIs: app/build/outputs/bundle/release/app-release.aab
 ```
 
 - **Signing (`plugins/withReleaseSigning.js`):** the prebuild template signs `release` with the debug key. When the Gradle property `TL_UPLOAD_STORE_FILE` is set, the plugin signs it with the **upload key** instead. The keystore lives outside the repo (`/Users/binnicordova/Keys/trophylake/upload.p12`, backup under `~/Library/Application Support/AppBuilding/keys-backup/trophylake/`) and its password only in the login keychain (`trophylake-upload-keystore`). Play App Signing holds the app signing key, so on the first upload keep "Use Google-generated key".
@@ -77,6 +79,7 @@ cd android
 - **Check before uploading:**
   - `bundletool dump manifest --bundle app-release.aab`: package, versionCode, no `AD_ID` and no `ACCESS_ADSERVICES_*`, the update URL and channel.
   - `jarsigner -verify -verbose:summary -certs app-release.aab`: the upload cert, not `CN=Android Debug`.
+  - **No debug bridge in the AAB** (when a QA APK was built from the same tree): `unzip -p app/build/outputs/bundle/release/app-release.aab base/assets/index.android.bundle | shasum` must differ from `unzip -p <QA APK> assets/index.android.bundle | shasum`. If they match, the AAB has the QA bundle: rebuild it with `--rerun` and `EXPO_PUBLIC_QA_BRIDGE` unset. To be sure without a QA APK, install the AAB on the phone (`bundletool build-apks --bundle app-release.aab --output /tmp/tl.apks --connected-device --device-id R5CY83W6XZB` then `bundletool install-apks --apks /tmp/tl.apks --device-id R5CY83W6XZB`) and check `trophylake://debug` says "Debug bridge is off".
   - `gpc preflight app-release.aab`. Its "16KB alignment" critical lists only 32-bit libraries (armeabi-v7a, x86). Google's 16 KB rule covers 64-bit only, and the arm64-v8a and x86_64 libraries are aligned.
 
 **Uploading to Google Play:**
@@ -88,6 +91,35 @@ cd android
   { "version": "1.0.0", "versionCode": 1, "channel": "production", "runtimeVersion": "<40-hex fingerprint>", "commit": "<full SHA the binary was built from>", "uploaded": "YYYY-MM-DD" }
   ```
   Take `runtimeVersion` from the binary, not from memory: `unzip -p app-release.aab base/assets/fingerprint` (`unzip -p app-release.apk assets/fingerprint` for an APK). The manifest's `expo.modules.updates.EXPO_RUNTIME_VERSION` is `file:fingerprint`, which points at that asset. It must equal what CI computes on that commit, `npx expo-updates fingerprint:generate --platform android | jq -r .hash` with `GOOGLE_SERVICES_JSON` and `TL_UPDATES_CHANNEL` unset. If they differ, don't record it: find out why first, because updates from that commit would never reach the binary.
+
+### QA APK: the release build with the debug bridge on (AIN-154)
+
+A store build has no debug bridge, and a scripted reel can't land a fish on it, so QA verifies the
+trophy card, share and survey with a **QA APK**: the same commit and the same Plan B steps as the
+RC, with `EXPO_PUBLIC_QA_BRIDGE=1` set for the Gradle build (Expo inlines it into the JS bundle).
+Build the store AAB in a separate run **without** the variable; there the bridge is off and
+nothing can turn it on.
+
+- **Shell only.** Set the variable in the shell for the QA build, never in `.env` or any other env
+  file: Expo loads those when it bundles, so a line there would turn the bridge on in store builds.
+- **`--rerun` in both builds.** Gradle's bundle task doesn't track environment variables, so
+  without `--rerun` a second build on the same tree reuses the first one's `index.android.bundle`:
+  a store AAB built after the QA APK would ship with the bridge on.
+- **Keep the APK outside the repo** (`*.apk` and `*.aab` are gitignored as well).
+
+```sh
+cd android
+EXPO_PUBLIC_QA_BRIDGE=1 ./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
+mkdir -p /Users/binnicordova/Builds/trophylake && cp app/build/outputs/apk/release/app-release.apk /Users/binnicordova/Builds/trophylake/app-release-qa-<sha>.apk   # never upload this one
+# Store AAB: a new shell (or `unset EXPO_PUBLIC_QA_BRIDGE`), with --rerun again:
+./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:bundleRelease
+```
+
+- Check it: on the phone, `trophylake://debug` shows the debug state on the QA APK. Before the
+  store AAB is uploaded, run the "No debug bridge in the AAB" check under "Check before uploading".
+- Run it: `maestro --device R5CY83W6XZB test .maestro/release-rc.yaml` (fresh save, tutorial catch,
+  a second fish, the trophy card at 4:5 and 9:16 with the share sheet opened and closed with Back,
+  the source survey). Its analytics go to the live Firebase project like any release build.
 
 ## Store metadata
 

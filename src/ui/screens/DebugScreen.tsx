@@ -1,11 +1,19 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getRepos, type BufferedEntry } from '../../data';
 import { debugBridge, parseDebugCommand, type DebugCommand } from '../../debug';
 import { useGameStore } from '../../state';
 import { colors } from '../theme';
+
+/**
+ * Back to the lake. A deep-linked `/debug` can be the only route in the stack, where Android back
+ * would leave Expo Go, so pop to `/` if it's below us and replace this screen with it if not.
+ */
+function closeDebug() {
+  router.dismissTo('/');
+}
 
 /**
  * Debug viewer + bridge endpoint. Shows the bridge snapshot and the analytics and crash buffers.
@@ -23,7 +31,14 @@ export function DebugScreen() {
   useEffect(() => {
     useGameStore.getState().setScreen('debug');
     const id = setInterval(() => setTick((t) => t + 1), 1000);
-    return () => clearInterval(id);
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeDebug();
+      return true;
+    });
+    return () => {
+      clearInterval(id);
+      back.remove();
+    };
   }, []);
 
   // A cold-start deep link lands here before AsyncStorage answers, so wait for the save to load.
@@ -37,6 +52,9 @@ export function DebugScreen() {
     return (
       <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
         <Text style={styles.h1}>Debug bridge is off</Text>
+        <View style={styles.row}>
+          <Btn label="Close" testID="debug-close" onPress={closeDebug} />
+        </View>
       </View>
     );
   }
@@ -60,6 +78,7 @@ export function DebugScreen() {
         </Text>
       )}
       <View style={styles.row}>
+        <Btn label="Close" testID="debug-close" onPress={closeDebug} />
         <Btn label="+100 coins" onPress={() => run({ type: 'grant_coins', amount: 100 })} />
         <Btn label="Force bite" onPress={() => run({ type: 'force_bite' })} />
         <Btn label="Seed: today" onPress={() => run({ type: 'set_date_seed', dateKey: null })} />
@@ -93,9 +112,9 @@ function Log({ title, entries }: { title: string; entries: readonly BufferedEntr
   );
 }
 
-function Btn({ label, onPress }: { label: string; onPress: () => void }) {
+function Btn({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
   return (
-    <Pressable accessibilityRole="button" style={styles.btn} onPress={onPress}>
+    <Pressable accessibilityRole="button" testID={testID} style={styles.btn} onPress={onPress}>
       <Text style={styles.btnText}>{label}</Text>
     </Pressable>
   );

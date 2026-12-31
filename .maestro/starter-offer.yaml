@@ -1,0 +1,171 @@
+# Tackle Box Starter fake door in Expo Go (spec §6, §7, §11): once first_session_complete has fired,
+# the starter sits at the top of the Shop with the BEST VALUE ribbon and the 72 h chip. "Get it" opens
+# the "Thanks!" sheet (nothing charged, no payment form, nothing granted), and so does
+# "Support us (coming soon)". Then a second catch's trophy card shows the starter under the card.
+# The debug viewer must show starter_offer_viewed, starter_offer_tapped, fake_door_response,
+# offer_viewed and offer_tapped.
+#
+# Repeatable run on the in-memory repos:
+#   EXPO_PUBLIC_REPOS=stub npx expo start --go
+#   adb -s <serial> reverse tcp:8081 tcp:8081
+#   maestro test .maestro/starter-offer.yaml --device <serial>
+# Metro on another port: `-e HOST=127.0.0.1:<port>` with `adb reverse tcp:<port> tcp:<port>`.
+# `first_session_done` (debug bridge) stands in for the 2 fishing sessions and the Today's Lake
+# attempt spec §4 needs.
+# The debug bridge's `auto_hook` and `auto_reel` bots hook and reel, so the catch doesn't depend on
+# timing. Debug commands go back to the lake with the debug screen's Close, not Android back (AIN-129).
+appId: host.exp.exponent
+env:
+  # A plain value here would win over `-e HOST=…` in Maestro 2.1, so it's only the default.
+  HOST: ${HOST || '127.0.0.1:8081'}
+---
+- runFlow: subflows/open-lake.yaml
+# open-lake waits until the save has loaded, so the coach is up by now if it's coming.
+- runFlow:
+    when:
+      visible:
+        id: coach-1
+    file: first-session.yaml
+- openLink: exp://${HOST}/--/debug?cmd=first_session_done
+- extendedWaitUntil:
+    visible:
+      id: debug-result
+      text: ok
+    timeout: 10000
+- tapOn:
+    id: debug-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+# The source survey comes up on the quiet lake right after first_session_complete, and its sheet
+# hides the lake, so skip it before waiting for the lake.
+- runFlow: subflows/skip-survey.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-coins
+    timeout: 10000
+
+# Shop: the starter pinned at the top.
+- tapOn:
+    id: tab-shop
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: starter-offer
+    timeout: 10000
+- assertVisible: 'BEST VALUE'
+- assertVisible: 'Starter offer · \d+h left'
+- assertVisible: 'Looks only · same stats'
+- takeScreenshot: starter-offer-shop
+- tapOn:
+    id: starter-get
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: fake-door-sheet
+    timeout: 5000
+- assertVisible: 'Thanks!'
+- assertVisible: "Purchases aren't open yet; we're finishing them. Want a heads-up when they are?"
+- takeScreenshot: starter-offer-sheet
+- tapOn:
+    id: fake-door-notify
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- assertVisible:
+    id: fake-door-toast # "Thanks! We'll give you a heads-up right here."
+- scrollUntilVisible:
+    element:
+      id: support-offer
+    direction: DOWN
+- tapOn:
+    id: support-offer
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: fake-door-sheet
+    timeout: 5000
+- tapOn:
+    id: fake-door-not-now
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- assertNotVisible:
+    id: fake-door-sheet
+
+# Trophy card: a second catch's card shows the starter under it (once per app session).
+- tapOn:
+    id: tab-lake
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: auto_reel
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: auto_hook
+- extendedWaitUntil:
+    visible:
+      id: cast-ring
+    timeout: 15000
+# Cast: swipe up from the ring itself. It sits higher once the tab bar is in play, and how high
+# depends on the phone's screen and nav bar, so fixed screen percentages can miss it.
+- swipe:
+    from:
+      id: cast-ring
+    direction: UP
+    duration: 300
+- extendedWaitUntil:
+    notVisible:
+      id: cast-ring # the line is out
+    timeout: 10000
+# No force_bite here (AIN-159): a natural bite can land before the debug link opens, auto_hook
+# hooks it at once and force_bite then fails with "no line in the water". The bots land the
+# natural bite (4-12 s) well inside the wait below.
+- extendedWaitUntil:
+    visible:
+      id: result-make-card
+    timeout: 90000
+- tapOn:
+    id: result-make-card
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- scrollUntilVisible:
+    element:
+      id: starter-offer
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: starter-offer-trophy-card
+- tapOn:
+    id: starter-not-now
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- assertNotVisible:
+    id: starter-offer
+- tapOn:
+    id: card-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+
+- openLink: exp://${HOST}/--/debug
+- extendedWaitUntil:
+    visible:
+      id: debug-state
+    timeout: 10000
+- assertVisible: '.*starter_offer_viewed.*"surface":"shop".*'
+- assertVisible: '.*starter_offer_viewed.*"surface":"trophy_card".*'
+- assertVisible: '.*starter_offer_tapped.*'
+- assertVisible: '.*fake_door_response.*"response":"notify".*'
+- assertVisible: '.*fake_door_response.*"offer":"support_us".*'
+- assertVisible: '.* offer_viewed .*support_us.*'
+- assertVisible: '.* offer_tapped .*support_us.*'
+- tapOn:
+    id: debug-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: home-coins
+    timeout: 10000

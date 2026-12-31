@@ -12,7 +12,7 @@ jest.mock('expo-haptics', () => ({
 
 const UP = { dx: 0, dy: -200 };
 
-function setup(opts: { tutorial?: boolean; canCast?: () => boolean; landOk?: boolean } = {}) {
+function setup(opts: { tutorial?: boolean; canCast?: () => boolean; landOk?: boolean; bots?: boolean } = {}) {
   const landed: Fish[] = [];
   const controller = new FishingController({
     context: () => ({ sessionSeed: 42, gear: gearStats({ rod: 0, reel: 0, line: 0, lure: 0, boat: 0 }), tutorial: opts.tutorial ?? false }),
@@ -21,6 +21,8 @@ function setup(opts: { tutorial?: boolean; canCast?: () => boolean; landOk?: boo
       landed.push(fish);
       return opts.landOk ?? true;
     },
+    autoReel: () => opts.bots ?? false,
+    autoHook: () => opts.bots ?? false,
   });
   return { controller, landed };
 }
@@ -51,6 +53,19 @@ it('plays the tutorial cast through to a landed fish with no reel input', () => 
   expect(landed).toHaveLength(1);
   c.next();
   expect(c.state).toEqual({ phase: 'idle', castIndex: 1 });
+});
+
+it('with the auto_hook and auto_reel bots on, hooks the bite on its first frame and lands the fish', () => {
+  const { controller: c, landed } = setup({ bots: true });
+  c.cast(UP);
+  const phases = new Set<string>();
+  run(c, () => {
+    phases.add(c.state.phase);
+    return c.state.phase === 'landed' || c.state.phase === 'escaped' || c.state.phase === 'missed';
+  }, 120);
+  expect(phases.has('bite')).toBe(true);
+  expect(c.state.phase).toBe('landed');
+  expect(landed).toHaveLength(1);
 });
 
 it('starts each fight with fresh HUD values, not a full ring from the last landed fish', () => {

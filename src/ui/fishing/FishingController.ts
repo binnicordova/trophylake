@@ -56,6 +56,8 @@ export interface FishingControllerDeps {
   onLanded(fish: Fish): boolean | void;
   /** Debug bridge `auto_reel`: a bot reels instead of the player (QA and fps runs). */
   autoReel?(): boolean;
+  /** Debug bridge `auto_hook`: a bot hooks every bite on the first frame (QA runs). */
+  autoHook?(): boolean;
   /** Every cue, after its haptic (analytics and sfx hook in here later). */
   onCue?(cue: FishingCue, state: FishingState): void;
 }
@@ -202,6 +204,10 @@ export class FishingController implements FishingRuntime {
     }
     this.resultAge = 0;
     if (s.phase === 'idle' || s.phase === 'landed') return;
+    if (s.phase === 'bite' && this.deps.autoHook?.()) {
+      this.hook();
+      return;
+    }
     const holding = s.phase === 'fighting' && this.deps.autoReel?.() ? s.reel.tension < (s.reel.zoneLo + s.reel.zoneHi) / 2 : this.holding;
     this.apply(tickFishing(s, dtSec, holding, this.ctx));
     const now = this.state;

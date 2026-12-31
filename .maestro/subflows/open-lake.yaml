@@ -1,0 +1,76 @@
+# Opens the project in Expo Go from scratch and waits until the lake is up with the save loaded.
+#
+# - A cold Expo Go start downloads the bundle, so the wait is long.
+# - On a fresh Expo Go install, a one-time developer-menu intro covers the whole app (none of our
+#   testIDs are on screen). Its Continue opens the developer menu, which stays up until its Close.
+#   Both are dismissed here. Nothing outside Expo Go is ever tapped: a system dialog fails the run.
+# - Right after `stopApp`, Expo Go has been seen to drop the link (its launcher screen closes and
+#   the home screen is left), so the link is sent again every few rounds. A running experience just
+#   comes to the front.
+# - The startup cover ("Trophy Lake") is up before the save loads, so the lake isn't ready when it
+#   shows. It lifts after the lake's warm-up frames (4 s at most), and the save has loaded by then,
+#   so callers can check the coach, the card or the cast ring without racing the load (AIN-129).
+appId: host.exp.exponent
+---
+- stopApp
+- openLink: exp://${HOST}
+- evalScript: ${output.openLakeRound = 0}
+- repeat:
+    while:
+      notVisible:
+        id: home-coins
+    times: 30
+    commands:
+      - evalScript: ${output.openLakeRound = output.openLakeRound + 1}
+      - runFlow:
+          when:
+            visible: 'This is the developer menu.*'
+          commands:
+            - tapOn:
+                text: Continue
+                retryTapIfNoChange: false
+                waitToSettleTimeoutMs: 500
+      - runFlow:
+          when:
+            visible: Go home # the developer menu
+          commands:
+            - tapOn:
+                text: Close
+                retryTapIfNoChange: false
+                waitToSettleTimeoutMs: 500
+      - runFlow:
+          when:
+            true: ${output.openLakeRound % 8 == 0}
+          commands:
+            - openLink: exp://${HOST}
+      - extendedWaitUntil:
+          visible:
+            id: home-coins
+          timeout: 4000
+          optional: true
+- assertVisible:
+    id: home-coins
+- extendedWaitUntil:
+    notVisible:
+      id: startup-cover
+    timeout: 15000
+# The intro can also open just after the app draws.
+- runFlow:
+    when:
+      visible: 'This is the developer menu.*'
+    commands:
+      - tapOn:
+          text: Continue
+          retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 500
+      - extendedWaitUntil:
+          visible: Go home
+          timeout: 5000
+      - tapOn:
+          text: Close
+          retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 500
+      - extendedWaitUntil:
+          visible:
+            id: home-coins
+          timeout: 5000
