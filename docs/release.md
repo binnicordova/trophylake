@@ -120,6 +120,35 @@ mkdir -p /Users/binnicordova/Builds/trophylake && cp app/build/outputs/apk/relea
 - Run it: `maestro --device R5CY83W6XZB test .maestro/release-rc.yaml` (fresh save, tutorial catch,
   a second fish, the trophy card at 4:5 and 9:16 with the share sheet opened and closed with Back,
   the source survey). Its analytics go to the live Firebase project like any release build.
+  This is the app's **one** Maestro smoke flow; the other files in `.maestro/` are kept for
+  targeted checks only and are not run per PR or per release.
+
+## Release candidate: AI testers (once per version, AIN-173)
+
+Run once per version, **after feature freeze and before the store build is submitted**. Never per
+PR. Uses the shared testers repo `binnicordova/ainohuman-testers` (template
+`pierridotite/mobile-agent-testers`), 6 Android personas, no iOS:
+
+```sh
+gh workflow run agent-testers.yml -R binnicordova/ainohuman-testers \
+  -f source_repo=binnicordova/trophylake -f ref=<release branch or full SHA> \
+  -f app_id=com.binnicordova.trophylake -f brief=briefs/trophylake.md \
+  -f android_personas=malik,grace,anna,lucia,kenji,felipe -f ios_personas=none \
+  -f block_hosts="app-measurement.com firebaselogging-pa.googleapis.com crashlyticsreports-pa.googleapis.com firebase-settings.crashlytics.com app.posthog.com graph.facebook.com api.mixpanel.com api2.amplitude.com"
+gh run list -R binnicordova/ainohuman-testers -w agent-testers.yml -L 1   # run id and status
+```
+
+- Personas: fast tapper in dark mode (malik), 200% font (grace), small phone with large text (anna),
+  tablet (lucia), leaves and comes back on a flaky connection (kenji), cheap phone and colour blind
+  (felipe). The brief (`briefs/trophylake.md` in the testers repo) says: no sign-up, try the core
+  loop, open the trophy-card share sheet and close it, open a Shop purchase screen without buying.
+- Results are encrypted with the founder's key. Agents never open `~/.mobile-agent-testers/` or
+  handle the key or the Claude sign-in. The founder decrypts in their own terminal with
+  `bash scripts/collect.sh <run id>`; QA then reads `runs/<id>/SUMMARY.md` and the screenshots.
+- Triage (QA): open the screenshots before trusting a finding. Only crashes, data loss, a broken
+  start, purchase or share, and store-policy problems block the release; fix them on the release
+  branch and re-run only the personas that hit them. Everything else goes to the next version.
+- Then one quick smoke run on the Samsung: `.maestro/release-rc.yaml` above.
 
 ## Store metadata
 
