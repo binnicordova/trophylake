@@ -54,6 +54,8 @@ jobs:
 
       # A production update only reaches phones whose binary has the same fingerprint.
       # Fail loudly instead of publishing an update that no installed build can receive.
+      # A binary counts if release/store-builds.json records it (local Plan B builds, which EAS
+      # never lists) or if EAS has a finished production build with the same runtime.
       # `shell: bash` adds `-o pipefail`, so a failing fingerprint or eas command fails the step.
       - name: Check a production build exists for this runtime
         if: env.EXPO_TOKEN != '' && env.CHANNEL == 'production'
@@ -63,6 +65,14 @@ jobs:
           if ! [[ "$RUNTIME" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::Could not compute the Android fingerprint (got '$RUNTIME')."
             exit 1
+          fi
+          if ! jq -e '.android | type == "array"' release/store-builds.json > /dev/null; then
+            echo "::error::release/store-builds.json is missing or malformed."
+            exit 1
+          fi
+          if jq -e --arg rt "$RUNTIME" 'any(.android[]; .channel == "production" and .runtimeVersion == $rt)' release/store-builds.json > /dev/null; then
+            echo "Runtime $RUNTIME matches a store build recorded in release/store-builds.json."
+            exit 0
           fi
           COUNT=$(eas build:list --platform android --build-profile production --status finished \
             --runtime-version "$RUNTIME" --limit 1 --json --non-interactive | jq -e length)
