@@ -2,6 +2,11 @@
 export const REMOTE_DEFAULTS = {
   starter_offer_enabled: true,
   /**
+   * Kill-switch for real in-app purchases (v1.0.1+). Ship `false` in an EAS Update to turn purchases
+   * off over the air: offers and Restore hide, no store calls are made, and owned items stay owned.
+   */
+  purchases_enabled: true,
+  /**
    * Player level at which the starter offer may first show. 1 = as soon as first_session_complete fires.
    * The 72 h window still runs from first_session_complete, so a player who reaches a higher level after
    * the window has closed never gets the auto-show, only the Shop card.

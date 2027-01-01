@@ -2,7 +2,7 @@
 
 Trophy Lake stays **Expo Go-compatible**. Every module with native code must be on the Expo Go list: its docs.expo.dev page says **"Included in Expo Go"**, or it ships inside the Expo Go SDK 58 binary.
 
-Add native modules only with `npx expo install <pkg>`, then add a row here. A module that isn't in Expo Go needs a development build. That's a deliberate decision recorded in the PR, and it also means a new store build (see `docs/release.md`). The only exception today is React Native Firebase (below): the app loads it only outside Expo Go, so Expo Go keeps working.
+Add native modules only with `npx expo install <pkg>`, then add a row here. A module that isn't in Expo Go needs a development build. That's a deliberate decision recorded in the PR, and it also means a new store build (see `docs/release.md`). The exceptions today are React Native Firebase and expo-iap (below): the app loads it only outside Expo Go, so Expo Go keeps working.
 
 ## Runtime dependencies
 | Package | Version | Native code? | Expo Go | Used for |
@@ -29,6 +29,7 @@ Add native modules only with `npx expo install <pkg>`, then add a row here. A mo
 | `@react-native-firebase/app` | 27.2.0 (pinned) | yes | **Not in Expo Go** (deliberate, founder decision 2026-12-25; AIN-75) | The Firebase core for Analytics and Crashlytics in store builds. `loadFirebase()` requires it lazily and skips it in Expo Go, which keeps the on-device log. Its config plugin needs `google-services.json` from `GOOGLE_SERVICES_JSON` (never committed; `app.config.js`) |
 | `@react-native-firebase/analytics` | 27.2.0 (pinned) | yes | **Not in Expo Go** (see above) | `FirebaseAnalyticsRepo`: the spec §7 events and user properties. `firebase.json` turns off advertising-ID and SSAID collection and ad signals; `AD_ID` and the SDK's own Privacy Sandbox `ACCESS_ADSERVICES_AD_ID` / `ACCESS_ADSERVICES_ATTRIBUTION` are in `android.blockedPermissions` |
 | `@react-native-firebase/crashlytics` | 27.2.0 (pinned) | yes | **Not in Expo Go** (see above) | `FirebaseCrashRepo`: handled errors and breadcrumbs. Uncaught JS errors go through React Native Firebase's own global handler |
+| `expo-iap` | 6.9.0 (pinned) | yes | **Not in Expo Go** | Real one-time purchases through Google Play Billing (`ExpoIapCommerce`, v1.0.1, AIN-175). Chosen per the founder rule (expo-iap is the default; `react-native-iap` not needed). Required lazily by `loadExpoIap()` only outside Expo Go; Expo Go gets `UnavailableCommerce`, so every offer and Restore stay hidden there. Needs a new store build (new native module, new runtime fingerprint) |
 | `react-native` | 0.88.2 | yes | Bundled in Expo Go SDK 58 | Runtime |
 | `react` / `react-dom` | 19.3.0 | no | n/a (JS) | React. `react-dom` is pinned for expo-router's web peers |
 | `three` | ^0.188.0 | no | n/a (JS) | 3D engine. Metro aliases it to `three/build/three.module.js` (PR #6) |

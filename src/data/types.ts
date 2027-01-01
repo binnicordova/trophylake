@@ -36,6 +36,8 @@ export type AnalyticsEventName =
   | 'fake_door_response'
   | 'offer_viewed'
   | 'offer_tapped'
+  | 'iap_purchase_result'
+  | 'iap_restore'
   | 'season_started'
   | 'season_pass_viewed'
   | 'season_pass_tapped'

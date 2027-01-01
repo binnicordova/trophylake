@@ -1,14 +1,14 @@
 import { router } from 'expo-router';
 import { useEffect, useId, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SEASON_1 } from '../../config/season1';
 import { getRepos } from '../../data';
-import { useGameStore } from '../../state';
+import { purchases, useGameStore } from '../../state';
 import { CARD_PX, cardView, type CardFormat } from '../card/cardModel';
 import { TrophyCardFrame } from '../card/TrophyCardFrame';
 import { useFakeDoor } from '../offers/FakeDoorSheet';
-import { logStarterViewed, offerSession, tapStarter } from '../offers/offers';
+import { logStarterViewed, offerSession, purchaseMessage, STARTER_COPY, tapStarter } from '../offers/offers';
 import { StarterOfferCard } from '../offers/StarterOfferCard';
 import { useStarterOffer } from '../offers/useStarterOffer';
 import { colors } from '../theme';
@@ -47,15 +47,17 @@ export function TrophyCardScreen() {
   // Spec §6: once `first_session_complete` has fired, the Tackle Box Starter sits under the card,
   // shown automatically at most once per app session during its 72 h window.
   // This screen keeps the session's slot once it has it (a later card screen gets none).
-  const showOffer = !offerDismissed && draft !== null && starter.phase === 'window' && starter.priceLabel !== null && offerSession.claim('starter_auto', owner);
+  const showOffer = !offerDismissed && draft !== null && starter.phase === 'window' && starter.visible && offerSession.claim('starter_auto', owner);
   useEffect(() => {
     if (!showOffer || offerViewLogged.current) return;
     offerViewLogged.current = true;
     logStarterViewed(getRepos().analytics, 'trophy_card', starter.variant, starter.hoursLeft);
   }, [showOffer, starter.variant, starter.hoursLeft]);
   const onGetStarter = async () => {
-    const outcome = await tapStarter(getRepos(), 'trophy_card', starter.variant);
+    const outcome = await tapStarter({ ...getRepos(), purchases }, 'trophy_card', starter.variant);
     if (outcome?.status === 'fake_door') fakeDoor.open('starter_v1', 'trophy_card');
+    const message = purchaseMessage(outcome);
+    if (message) Alert.alert(STARTER_COPY.title, message);
   };
 
   const view = useMemo(() => (draft ? cardView(draft.fish, { dateKey: day, season: SEASON_1 }) : null), [draft, day]);
