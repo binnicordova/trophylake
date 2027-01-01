@@ -1,9 +1,11 @@
 // The offer surfaces' copy and analytics (spec §6 and §7, design §4 screens 06, 10 and 11, §8 copy).
-// Every buy button goes through CommerceRepo. FakeDoorCommerce answers `fake_door`, so the
-// "Thanks!" sheet opens: nothing is charged, there's no payment form and nothing is granted.
+// Every buy button goes through the PurchaseService (Google Play via expo-iap, v1.0.1), which grants
+// only paid purchases. The stub repos (Jest, Maestro) still answer `fake_door`, so the "Thanks!"
+// sheet opens there: nothing is charged, there's no payment form and nothing is granted.
 import type { AnalyticsRepo } from '../../data/AnalyticsRepo';
 import type { CommerceRepo, PurchaseOutcome, Sku } from '../../data/CommerceRepo';
 import type { CrashRepo } from '../../data/CrashRepo';
+import type { PurchaseService } from '../../state/purchases';
 
 export const STARTER_SKU: Sku = 'starter_v1';
 
@@ -25,6 +27,34 @@ export const FAKE_DOOR_COPY = {
   notNow: 'Not now',
   notifiedToast: "Thanks! We'll give you a heads-up right here.",
 } as const;
+
+/** Shop: the Restore button and its result (founder rule: a clear Restore button). */
+export const RESTORE_COPY = {
+  button: 'Restore purchases',
+  busy: 'Restoring…',
+  restored: (n: number) => (n === 1 ? 'Restored 1 purchase.' : `Restored ${n} purchases.`),
+  nothing: 'Nothing to restore. Purchases you made on this Google account come back here.',
+  failed: "Couldn't reach Google Play. Check your connection and try again.",
+  owned: (title: string) => `${title} · Owned`,
+} as const;
+
+/** What the player sees after a real purchase attempt. Null: no message (cancelled, or the fake door opens). */
+export function purchaseMessage(outcome: PurchaseOutcome | null): string | null {
+  switch (outcome?.status) {
+    case 'purchased':
+    case 'already_owned':
+      return `Thanks! The ${STARTER_COPY.title} is yours.`;
+    case 'pending':
+      return "Payment pending. You'll get it as soon as Google Play confirms it.";
+    case 'failed':
+      if (outcome.reason === 'timeout') return "Google Play hasn't answered yet. If the payment went through, it will show up here.";
+      return "The purchase didn't go through. You weren't charged.";
+    case 'unavailable':
+      return "Purchases aren't available right now.";
+    default:
+      return null;
+  }
+}
 
 export const SUPPORT_COPY = {
   title: 'Support us (coming soon)',
@@ -49,12 +79,18 @@ export function logStarterViewed(analytics: Analytics, surface: OfferSurface, va
 let starterTapInFlight = false;
 
 /**
- * "Get it": logs `starter_offer_tapped`, then asks CommerceRepo. Returns the outcome (`fake_door`
- * while purchases are closed), or null when the repo threw (recorded to CrashRepo) or a tap is
- * already being handled, so a quick double tap logs one tap and opens one sheet.
+ * "Get it": logs `starter_offer_tapped`, then buys through the PurchaseService when a store is
+ * open (purchase, grant, save, finish), or asks CommerceRepo otherwise (`fake_door` on the stub
+ * repos). Returns the outcome, or null when the repo threw (recorded to CrashRepo) or a tap is
+ * already being handled, so a quick double tap logs one tap and starts one purchase.
  */
 export async function tapStarter(
-  repos: { analytics: Analytics; commerce: Pick<CommerceRepo, 'purchase'>; crash: Pick<CrashRepo, 'recordError'> },
+  repos: {
+    analytics: Analytics;
+    commerce: Pick<CommerceRepo, 'purchase'>;
+    crash: Pick<CrashRepo, 'recordError'>;
+    purchases?: Pick<PurchaseService, 'storeCallsAllowed' | 'buy'>;
+  },
   surface: OfferSurface,
   variant: string,
 ): Promise<PurchaseOutcome | null> {
@@ -62,6 +98,7 @@ export async function tapStarter(
   starterTapInFlight = true;
   repos.analytics.logEvent('starter_offer_tapped', { surface, variant });
   try {
+    if (repos.purchases?.storeCallsAllowed) return await repos.purchases.buy(STARTER_SKU, surface);
     return await repos.commerce.purchase(STARTER_SKU);
   } catch (e) {
     repos.crash.recordError(e, { during: 'starter_purchase' });

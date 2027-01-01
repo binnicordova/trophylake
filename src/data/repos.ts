@@ -48,6 +48,7 @@ export function assembleRepos(
     console?: boolean;
     analytics?: AnalyticsRepo;
     crash?: CrashRepo;
+    commerce?: CommerceRepo;
   },
 ): Repos {
   const config = parts.config ?? new LocalConfigRepo();
@@ -61,11 +62,13 @@ export function assembleRepos(
     season: new LocalSeasonRepo(config),
     analytics: parts.analytics ?? new BufferedAnalyticsRepo({ console: parts.console }),
     crash: parts.crash ?? new BufferedCrashRepo({ console: parts.console }),
-    commerce: new FakeDoorCommerce({
-      starterUsd: config.get('starter_price_usd'),
-      passUsd: config.get('pass_price_usd'),
-      seasonNumber: Number(config.get('season_id').replace(/\D/g, '')) || 1,
-    }),
+    commerce:
+      parts.commerce ??
+      new FakeDoorCommerce({
+        starterUsd: config.get('starter_price_usd'),
+        passUsd: config.get('pass_price_usd'),
+        seasonNumber: Number(config.get('season_id').replace(/\D/g, '')) || 1,
+      }),
     updates: parts.updates ?? new ExpoGoUpdatesRepo(),
   };
 }

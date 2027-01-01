@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { getRepos } from '../../data';
+import { purchases } from '../../state';
 
 type ErrorUtilsLike = {
   getGlobalHandler(): (error: unknown, isFatal?: boolean) => void;
@@ -32,6 +33,9 @@ export function RootLayout() {
     // Offline-first: both work on bundled/local data and never block the first frame.
     config.refresh().catch((e: unknown) => crash.recordError(e, { during: 'config_refresh' }));
     auth.ensureUser().catch((e: unknown) => crash.recordError(e, { during: 'ensure_user' }));
+    // Re-derive owned purchases from the store's on-device history (a reinstall gets them back) and
+    // finish any purchase left unacknowledged. Skipped with `purchases_enabled` off or without a store.
+    purchases.start().catch((e: unknown) => crash.recordError(e, { during: 'iap_start' }));
   }, []);
 
   return (
