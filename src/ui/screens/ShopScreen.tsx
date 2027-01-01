@@ -66,8 +66,10 @@ export function ShopScreen() {
   };
 
   return (
-    <View style={styles.root}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 16, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }]} testID="shop-screen">
+    // The top inset pads the root, not the scroll content, so scrolled rows are clipped below the
+    // status bar instead of sliding under the clock (AIN-187).
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: 16, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }]} testID="shop-screen">
         <View style={styles.header}>
           <Text style={styles.h1}>Shop</Text>
           <Text style={styles.coins} testID="shop-coins">
