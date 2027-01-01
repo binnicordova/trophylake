@@ -131,10 +131,12 @@ PR. Uses the shared testers repo `binnicordova/ainohuman-testers` (template
 
 ```sh
 gh workflow run agent-testers.yml -R binnicordova/ainohuman-testers \
-  -f source_repo=binnicordova/trophylake -f ref=<release branch or full SHA> \
+  -f source_repo=binnicordova/trophylake -f app_dir=. -f ref=<release branch or full SHA> \
   -f app_id=com.binnicordova.trophylake -f brief=briefs/trophylake.md \
   -f android_personas=malik,grace,anna,lucia,kenji,felipe -f ios_personas=none \
-  -f block_hosts="app-measurement.com firebaselogging-pa.googleapis.com crashlyticsreports-pa.googleapis.com firebase-settings.crashlytics.com app.posthog.com graph.facebook.com api.mixpanel.com api2.amplitude.com"
+  -f 'android_build=bash $GITHUB_WORKSPACE/scripts/build/expo-firebase-placeholder.sh com.binnicordova.trophylake' \
+  -f apk_path=android/app/build/outputs/apk/release/app-release.apk \
+  -f block_hosts="app-measurement.com firebaselogging-pa.googleapis.com crashlyticsreports-pa.googleapis.com firebase-settings.crashlytics.com firebaseinstallations.googleapis.com app.posthog.com graph.facebook.com api.mixpanel.com api2.amplitude.com"
 gh run list -R binnicordova/ainohuman-testers -w agent-testers.yml -L 1   # run id and status
 ```
 
@@ -142,9 +144,12 @@ gh run list -R binnicordova/ainohuman-testers -w agent-testers.yml -L 1   # run 
   tablet (lucia), leaves and comes back on a flaky connection (kenji), cheap phone and colour blind
   (felipe). The brief (`briefs/trophylake.md` in the testers repo) says: no sign-up, try the core
   loop, open the trophy-card share sheet and close it, open a Shop purchase screen without buying.
-- Results are encrypted with the founder's key. Agents never open `~/.mobile-agent-testers/` or
-  handle the key or the Claude sign-in. The founder decrypts in their own terminal with
-  `bash scripts/collect.sh <run id>`; QA then reads `runs/<id>/SUMMARY.md` and the screenshots.
+- `android_build` is needed because `google-services.json` is never committed: the testers repo's
+  script writes a placeholder one (made-up ids) for this test build only. Never ship that APK.
+- Results are encrypted with the founder's key. The founder allowed agents to decrypt
+  (2027-01-01): in a clone of the testers repo run `bash scripts/collect.sh <run id>`, then read
+  `runs/<id>/SUMMARY.md` and the screenshots. Never open, print or copy anything under
+  `~/.mobile-agent-testers/`, and never handle the Claude sign-in.
 - Triage (QA): open the screenshots before trusting a finding. Only crashes, data loss, a broken
   start, purchase or share, and store-policy problems block the release; fix them on the release
   branch and re-run only the personas that hit them. Everything else goes to the next version.
