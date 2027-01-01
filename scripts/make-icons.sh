@@ -13,9 +13,10 @@ magick "$SRC" -filter Lanczos -resize 1024x1024 -strip assets/icon.png
 magick -size 1024x1024 xc:none \( "$SRC" -filter Lanczos -resize 683x683 \) \
   -gravity center -composite -depth 8 -strip assets/android-icon-foreground.png
 
-# Adaptive background: the same scene, full bleed and softened, so parallax and
-# oversized masks show matching colour instead of a hard edge.
-magick "$SRC" -filter Lanczos -resize 1024x1024 -blur 0x12 -strip assets/android-icon-background.png
+# Adaptive background: the same art at the foreground's size, mirrored out to full bleed, so
+# parallax and oversized masks continue the scene with no visible seam around the foreground.
+magick "$SRC" -filter Lanczos -resize 683x683 -virtual-pixel mirror \
+  -set option:distort:viewport 1024x1024-170-170 -distort SRT 0 +repage -strip assets/android-icon-background.png
 
 # Monochrome (Android 13+ themed icons): a flat silhouette on transparent.
 magick -background none -density 96 "$MONO" -resize 1024x1024 \
