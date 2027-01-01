@@ -17,6 +17,12 @@ npm run typecheck && npm run lint && npm run lint:selftest && npm test -- --ci &
 - Put new economy numbers in `src/config/economy.ts`, with tests.
 - Run the app in Expo Go on a device or the emulator. For 3D changes, include the fps HUD numbers in the PR.
 
+## Testing budget (lean)
+- **Per PR:** CI (`ci`) plus a code review focused on real bugs (crash, data loss, broken purchase, store-policy risk). Style notes are suggestions.
+- **No manual device pass and no new Maestro flow per PR**, unless the PR changes purchases, saving or app start.
+- **Once per version, at the release candidate:** the AI testers batch and the Samsung smoke run (`docs/release.md`, "Release candidate: AI testers").
+- Polish, layout and copy findings go to the next version's backlog; they never delay a release.
+
 ## What goes in the PR description
 - What changed and why, in a few bullets.
 - How to test it (commands and steps in the app).
