@@ -105,8 +105,8 @@ export const COPY = {
     { title: 'Hold to reel.', body: 'Keep the needle in the sweet spot. Let go to ease off.' },
   ],
   kept: "Kept! It's in your collection.",
-  /** The first trophy (design §8 Keep line); the cabin wall itself comes in a later build. */
-  mounted: 'Mounted! Find it on your cabin wall.',
+  /** The first trophy (design §8 Keep line). The Cabin tab hasn't landed, so don't send players to it (AIN-187). */
+  mounted: 'Mounted! Your cabin wall is coming soon.',
   keepAndMount: 'Keep & mount',
   released: (xp: number) => `Back you go. +${xp} XP`,
   sold: (coins: number) => `Sold for ${coins} coins.`,
@@ -115,6 +115,15 @@ export const COPY = {
   backOnCard: 'Keep, release or sell it to fish on.',
   backOnFirstCard: 'Keep & mount your first trophy to fish on.',
 } as const;
+
+/**
+ * Whether the result card stacks its Keep / Release / Sell buttons (AIN-187). In a row the three
+ * buttons share about 330 dp: "Keep & mount" touches the edge at 1.15x and labels clip at 2x.
+ */
+export const CHOICES_STACK_FONT_SCALE = 1.1;
+export function choicesStacked(fontScale: number): boolean {
+  return fontScale >= CHOICES_STACK_FONT_SCALE;
+}
 
 /**
  * What Android Back does on the lake (AIN-128). `card`: a landed fish waits on the result card, so

@@ -1,5 +1,5 @@
 import { generateFish, type Fish } from '../../game/fish';
-import { backTarget, barBands, COPY, fishDisplayName, formatLength, formatWeight, formatWeightKg, NEEDLE_BADGE, RARITY_CHIPS, rarityChipText, REEL_HEADER } from './hudModel';
+import { backTarget, barBands, choicesStacked, COPY, fishDisplayName, formatLength, formatWeight, formatWeightKg, NEEDLE_BADGE, RARITY_CHIPS, rarityChipText, REEL_HEADER } from './hudModel';
 
 const withGenes = (fish: Fish, genes: Partial<Fish['genes']>): Fish => ({ ...fish, genes: { ...fish.genes, ...genes } });
 
@@ -79,5 +79,17 @@ describe('Android Back on the lake (AIN-128)', () => {
   it('tells the player why the card stayed', () => {
     expect(COPY.backOnCard).toBe('Keep, release or sell it to fish on.');
     expect(COPY.backOnFirstCard).toBe('Keep & mount your first trophy to fish on.');
+  });
+});
+
+describe('result card at large system fonts (AIN-187)', () => {
+  it('keeps the buttons in a row at default size and stacks them from 1.1x', () => {
+    expect(choicesStacked(1)).toBe(false);
+    expect(choicesStacked(1.1)).toBe(true);
+    expect(choicesStacked(1.15)).toBe(true);
+    expect(choicesStacked(2)).toBe(true);
+  });
+  it("doesn't send players to the cabin wall before it exists", () => {
+    expect(COPY.mounted).toBe('Mounted! Your cabin wall is coming soon.');
   });
 });

@@ -8,7 +8,7 @@ import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 import type { CatchChoice, CatchReward } from '../../config/economy';
 import { generateFish, type Fish } from '../../game/fish';
 import type { FishingController, HudSnapshot } from './FishingController';
-import { backTarget, COPY, fishDisplayName, formatLength, formatWeight, formatWeightKg, RARITY_CHIPS, rarityChipText, REEL_HEADER, type BackTarget } from './hudModel';
+import { backTarget, choicesStacked, COPY, fishDisplayName, formatLength, formatWeight, formatWeightKg, RARITY_CHIPS, rarityChipText, REEL_HEADER, type BackTarget } from './hudModel';
 import { CARD_COPY } from '../card/cardModel';
 import { colors } from '../theme';
 import { TensionBar } from './TensionBar';
@@ -189,10 +189,10 @@ const WaitingHint = memo(function WaitingHint({ controller, bottomInset }: { con
 /** Shown in the hidden card before the first catch, so its fonts and layout are ready at startup. */
 const PLACEHOLDER_FISH: Fish = generateFish(1, 'bluegill');
 
-function ChoiceButton({ label, sub, color, ink, flex, onPress, testID, disabled = false }: { label: string; sub?: string; color: string; ink: string; flex: number; onPress: () => void; testID: string; disabled?: boolean }) {
+function ChoiceButton({ label, sub, color, ink, flex, stacked, onPress, testID, disabled = false }: { label: string; sub?: string; color: string; ink: string; flex: number; stacked: boolean; onPress: () => void; testID: string; disabled?: boolean }) {
   return (
     <Pressable
-      style={({ pressed }) => [styles.choice, { backgroundColor: color, flex }, pressed && styles.pressed, disabled && styles.disabled]}
+      style={({ pressed }) => [styles.choice, stacked ? styles.choiceStacked : { flex }, { backgroundColor: color }, pressed && styles.pressed, disabled && styles.disabled]}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
@@ -233,6 +233,9 @@ const CatchResult = memo(function CatchResult({
   // A double tap can't pay twice: the store's resolvePendingCatch is one-shot (synchronous), so a
   // second tap finds no pending catch. A refused Keep (collection full) leaves the card up.
   const choose = (c: CatchChoice) => onChoice(c);
+  // Large system fonts (AIN-187): three buttons in a row clip "Keep & mount" from 1.15x and split
+  // "Release" at 2x, so the buttons stack full width, label and reward side by side.
+  const stacked = choicesStacked(useWindowDimensions().fontScale);
   useLayoutEffect(() => markPerf('commit:result'), [fish]);
   return (
     <View style={[styles.card, { marginBottom: bottomInset + 12 }]} testID="catch-result">
@@ -260,11 +263,11 @@ const CatchResult = memo(function CatchResult({
           <Text style={styles.tileSmall}>{formatWeightKg(fish.weightLb)}</Text>
         </View>
       </View>
-      <View style={styles.choices}>
+      <View style={[styles.choices, stacked && styles.choicesStacked]}>
         {/* The first catch is kept and mounted as the first trophy (spec §4), so only Keep is live. */}
-        <ChoiceButton label={firstCatch ? COPY.keepAndMount : 'Keep'} color={colors.ember} ink={colors.ink} flex={1.25} onPress={() => choose('keep')} testID="result-keep" />
-        <ChoiceButton label="Release" sub={`+${release.xp} XP`} color={colors.lake} ink={colors.paper} flex={1} onPress={() => choose('release')} testID="result-release" disabled={firstCatch} />
-        <ChoiceButton label="Sell" sub={`+${sell.coins} coins`} color={colors.coin} ink={colors.ink} flex={1} onPress={() => choose('sell')} testID="result-sell" disabled={firstCatch} />
+        <ChoiceButton label={firstCatch ? COPY.keepAndMount : 'Keep'} color={colors.ember} ink={colors.ink} flex={1.25} stacked={stacked} onPress={() => choose('keep')} testID="result-keep" />
+        <ChoiceButton label="Release" sub={`+${release.xp} XP`} color={colors.lake} ink={colors.paper} flex={1} stacked={stacked} onPress={() => choose('release')} testID="result-release" disabled={firstCatch} />
+        <ChoiceButton label="Sell" sub={`+${sell.coins} coins`} color={colors.coin} ink={colors.ink} flex={1} stacked={stacked} onPress={() => choose('sell')} testID="result-sell" disabled={firstCatch} />
       </View>
       {!firstCatch && onMakeCard && (
         <Pressable onPress={onMakeCard} style={styles.makeCard} accessibilityRole="button" testID="result-make-card">
@@ -434,9 +437,11 @@ const styles = StyleSheet.create({
   tileBig: { fontSize: 26, fontWeight: '800', color: colors.ink, marginTop: 2 },
   tileSmall: { fontSize: 14, color: colors.inkMuted },
   choices: { flexDirection: 'row', gap: 8, marginTop: 14 },
-  choice: { height: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  choiceLabel: { fontSize: 19, fontWeight: '800' },
-  choiceSub: { fontSize: 13, fontWeight: '700' },
+  choicesStacked: { flexDirection: 'column' },
+  choice: { minHeight: 64, paddingHorizontal: 4, paddingVertical: 6, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  choiceStacked: { minHeight: 56, flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, paddingHorizontal: 16 },
+  choiceLabel: { fontSize: 19, fontWeight: '800', textAlign: 'center' },
+  choiceSub: { fontSize: 13, fontWeight: '700', textAlign: 'center' },
   pressed: { opacity: 0.8 },
   disabled: { opacity: 0.35 },
   off: { opacity: 0 },
