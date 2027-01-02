@@ -1,0 +1,5 @@
+- Fixed the launcher icon.
+- The Shop no longer sits under the status bar.
+- Result buttons now fit at large font sizes.
+- Toast messages no longer appear after you leave a screen.
+- New: optional one-time Tackle Box Starter purchase, with Restore purchases in Settings.

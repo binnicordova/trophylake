@@ -84,7 +84,7 @@ cd android
 
 **Uploading to Google Play:**
 - The **first** upload of a new Android app is manual, in Play Console: Production → Create new release.
-- After that, upload with [`gpc`](../metadata/README.md), not `eas submit`. Run `gpc publish app-release.aab --track production --validate-only` first, then without `--validate-only`. Or upload a draft with `gpc releases upload app-release.aab --track production --status draft`.
+- After that, upload with [`gpc`](../store/README.md), not `eas submit`. Run `gpc publish app-release.aab --track production --validate-only` first, then without `--validate-only`. Or upload a draft with `gpc releases upload app-release.aab --track production --status draft`.
 - A human sends the release for review.
 - **Record every Plan B binary** in [`release/store-builds.json`](../release/store-builds.json), in a PR right after the upload. EAS doesn't know local builds, so without the record the `v*` guard refuses every production update for that binary. EAS builds need no record.
   ```json
@@ -157,7 +157,7 @@ gh run list -R binnicordova/ainohuman-testers -w agent-testers.yml -L 1   # run 
 
 ## Store metadata
 
-The Play listing text and the Data safety answers live in [`metadata/`](../metadata/README.md) and sync with `gpc`. The privacy policy is `docs/privacy/index.html`, served by GitHub Pages at https://binnicordova.github.io/trophylake/privacy/. Share links go through https://binnicordova.github.io/trophylake/go/share/ (redirect to the Play listing with `referrer=utm_source%3Dshare`).
+The Play listing text and the Data safety answers live in [`store/`](../store/README.md) and sync with `gpc`. The privacy policy is `docs/privacy/index.html`, served by GitHub Pages at https://binnicordova.github.io/trophylake/privacy/. Share links go through https://binnicordova.github.io/trophylake/go/share/ (redirect to the Play listing with `referrer=utm_source%3Dshare`).
 
 ### Release checklist: what the privacy policy depends on
 
@@ -168,3 +168,7 @@ Check these on every release candidate. If one isn't true, the privacy policy is
 - [ ] **Google signals is off**, and the GA property has **no Google Ads or AdMob link** (GA Admin → Product links). Otherwise "Advertising features … are turned off" is false.
 - [ ] **No advertising ID:** `firebase.json` sets `google_analytics_adid_collection_enabled`, `google_analytics_ssaid_collection_enabled` and the `analytics_default_allow_ad_*` flags to `false`, and `com.google.android.gms.permission.AD_ID`, `android.permission.ACCESS_ADSERVICES_AD_ID` and `android.permission.ACCESS_ADSERVICES_ATTRIBUTION` are in `android.blockedPermissions`. The Firebase Analytics SDK (`play-services-measurement-api`) declares the two Privacy Sandbox `ACCESS_ADSERVICES_*` permissions itself, so without the block they reach the store manifest. Confirm in the AAB manifest with `bundletool dump manifest --bundle <file>.aab`.
 - [ ] **Analytics sends only the spec §7 events and user properties** (`src/data/types.ts`). There are no user IDs or free text in Crashlytics custom keys.
+
+## Store release kit
+
+Store releases ship from the frozen kit in [`store/`](../store/README.md) with `scripts/release.sh`; JS-only fixes to the live binary ship with `scripts/ota.sh` (the decision rule above). CI (`store-kit.yml`) lints the kit on every PR that touches `store/` or `scripts/`.

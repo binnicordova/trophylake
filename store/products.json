@@ -1,0 +1,33 @@
+{
+  "_doc": "One-time products for `gpc otp create --file` (Google OneTimeProduct schema), one entry per product. v1.0.1 sells only starter_v1 (src/config/iapCatalog.ts, non_consumable). TODO(Monetization/AIN-174): confirm title, description and price against the iap-products document before the kit is frozen; the $4.99 matches starter_price_usd in src/config/remoteDefaults.ts.",
+  "products": [
+    {
+      "productId": "starter_v1",
+      "listings": [
+        {
+          "languageCode": "en-US",
+          "title": "Tackle Box Starter",
+          "description": "A one-time starter pack for Trophy Lake. Buy it once and it is yours for good."
+        }
+      ],
+      "purchaseOptions": [
+        {
+          "purchaseOptionId": "buy",
+          "buyOption": { "legacyCompatible": true },
+          "regionalPricingAndAvailabilityConfigs": [
+            {
+              "regionCode": "US",
+              "availability": "AVAILABLE",
+              "price": { "currencyCode": "USD", "units": "4", "nanos": 990000000 }
+            }
+          ],
+          "newRegionsConfig": {
+            "availability": "AVAILABLE",
+            "usdPrice": { "currencyCode": "USD", "units": "4", "nanos": 990000000 },
+            "eurPrice": { "currencyCode": "EUR", "units": "4", "nanos": 990000000 }
+          }
+        }
+      ]
+    }
+  ]
+}
