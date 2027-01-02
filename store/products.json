@@ -1,5 +1,5 @@
 {
-  "_doc": "One-time products for `gpc otp create --file` (Google OneTimeProduct schema), one entry per product. v1.0.1 sells only starter_v1 (src/config/iapCatalog.ts, non_consumable). TODO(Monetization/AIN-174): confirm title, description and price against the iap-products document before the kit is frozen; the $4.99 matches starter_price_usd in src/config/remoteDefaults.ts.",
+  "_doc": "One-time products for `gpc otp create --file` (Google OneTimeProduct schema), one entry per product. v1.0.1 sells only starter_v1 (src/config/iapCatalog.ts, non_consumable). Price $4.99 confirmed by the founder on AIN-209 (2027-01-02); matches starter_price_usd in src/config/remoteDefaults.ts.",
   "products": [
     {
       "productId": "starter_v1",
