@@ -14,26 +14,26 @@ ai_generated_images: false   # true adds --ai-generated to `gpc listings images 
 chrome_steps:
   - id: content_rating
     what: Content rating questionnaire
-    done: false
-    by: ""
-    date: ""
+    done: true
+    by: "founder"
+    date: "2027-01-01"
   - id: app_access
     what: App access declaration
-    done: false
-    by: ""
-    date: ""
+    done: true
+    by: "founder"
+    date: "2027-01-01"
   - id: ads
     what: Ads declaration (no ads)
-    done: false
-    by: ""
-    date: ""
+    done: true
+    by: "founder"
+    date: "2027-01-01"
   - id: target_audience
     what: Target audience and content
-    done: false
-    by: ""
-    date: ""
+    done: true
+    by: "founder"
+    date: "2027-01-01"
   - id: merchant_products
     what: Merchant account and one-time product pages (starter_v1)
-    done: false
-    by: ""
-    date: ""
+    done: true
+    by: "founder"
+    date: "2027-01-01"
