@@ -15,7 +15,7 @@
       "package": "com.binnicordova.trophylake",
       "versionCode": 2,
       "adaptiveIcon": {
-        "backgroundColor": "#CDEBF5",
+        "backgroundColor": "#14303A",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

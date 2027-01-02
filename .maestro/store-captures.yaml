@@ -1,0 +1,118 @@
+# Store screenshot captures (AIN-219): real captures of the current build for the Play listing.
+# Same run recipe as trophy-card.yaml (Expo Go, in-memory repos, debug bridge bots). Raw captures
+# land in the working directory (maestro takeScreenshot); copy them to store/graphics/captures/.
+# Run Metro with: EXPO_PUBLIC_REPOS=stub EXPO_PUBLIC_HIDE_DEBUG_HUD=1 npx expo start --go --port 8093
+appId: host.exp.exponent
+env:
+  HOST: ${HOST || '127.0.0.1:8081'}
+---
+- runFlow: subflows/open-lake.yaml
+# A fresh save starts with the tutorial: play the first session first (its first catch has no card).
+# open-lake waits until the save has loaded, so the coach is up by now if it's coming (AIN-129).
+- runFlow:
+    when:
+      visible:
+        id: coach-1
+    file: first-session.yaml
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: auto_reel
+- runFlow:
+    file: subflows/debug-cmd.yaml
+    env:
+      CMD: auto_hook
+- extendedWaitUntil:
+    visible:
+      id: cast-ring
+    timeout: 15000
+- takeScreenshot: 01-dock-lake
+# Cast: swipe up from the ring itself. It sits higher once the tab bar is in play, and how high
+# depends on the phone's screen and nav bar, so fixed screen percentages can miss it.
+- swipe:
+    from:
+      id: cast-ring
+    direction: UP
+    duration: 300
+- extendedWaitUntil:
+    notVisible:
+      id: cast-ring # the line is out
+    timeout: 10000
+# No force_bite here (AIN-159): a natural bite can land before the debug link opens, auto_hook
+# hooks it at once and force_bite then fails with "no line in the water". The bots land the
+# natural bite (4-12 s) well inside the wait below.
+- takeScreenshot: 02-line-out
+- extendedWaitUntil:
+    visible:
+      id: result-make-card
+    timeout: 90000
+- takeScreenshot: 03-catch-result
+- tapOn:
+    id: result-make-card
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: trophy-card
+    timeout: 10000
+- assertVisible:
+    id: trophy-card-percentile # "Bigger than N% of fish in today's lake" (blank for the smallest fish)
+- assertNotVisible: '.*players.*'
+- takeScreenshot: 04-trophy-card-4x5
+- tapOn:
+    id: card-share
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- runFlow:
+    when:
+      notVisible:
+        id: card-share # the Android share sheet is up (local repos)
+    commands:
+      - back
+- tapOn:
+    id: card-format-9x16
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- takeScreenshot: 05-trophy-card-9x16
+- tapOn:
+    id: card-share
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- runFlow:
+    when:
+      notVisible:
+        id: card-share
+    commands:
+      - back
+- tapOn:
+    id: card-close
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: result-keep # the catch is still pending on the way back
+    timeout: 10000
+- tapOn:
+    id: result-keep
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible:
+      id: home-coins
+    timeout: 10000
+- tapOn:
+    id: tab-today
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: today-screen
+    timeout: 10000
+- takeScreenshot: 06-todays-lake
+- tapOn:
+    id: tab-shop
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: shop-screen
+    timeout: 10000
+- takeScreenshot: 07-shop

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><rect width="256" height="256" fill="#14303A"/><g transform="translate(128.0 128.0) scale(1.020) translate(-128 -134)"><circle cx="128" cy="134" r="84" fill="#F5913E"/><path fill="#1C6A74" d="M49.9 165 A84 84 0 0 0 206.1 165 Z"/><polygon fill="#14303A" opacity=".35" points="112.4,166 174.8,166 139.7,183"/>
+<polygon fill="#FFE08A" stroke="#FFE08A" stroke-width="0.8" stroke-linejoin="round" points="195.9,52.3 153.4,56.3 174.1,71.9"/>
+<polygon fill="#F2C14E" stroke="#F2C14E" stroke-width="0.8" stroke-linejoin="round" points="153.4,56.3 115.4,80.0 140.0,100.0 174.1,71.9"/>
+<polygon fill="#E0A93A" stroke="#E0A93A" stroke-width="0.8" stroke-linejoin="round" points="115.4,80.0 99.4,120.8 107.9,130.2 140.0,100.0"/>
+<polygon fill="#FFE08A" stroke="#FFE08A" stroke-width="0.8" stroke-linejoin="round" points="99.4,120.8 97.8,138.0 107.9,130.2"/>
+<polygon fill="#FFF7EA" stroke="#FFF7EA" stroke-width="0.8" stroke-linejoin="round" points="195.9,52.3 174.1,71.9 183.6,89.8"/>
+<polygon fill="#F3E5CC" stroke="#F3E5CC" stroke-width="0.8" stroke-linejoin="round" points="174.1,71.9 140.0,100.0 154.7,123.7 183.6,89.8"/>
+<polygon fill="#E2CFAF" stroke="#E2CFAF" stroke-width="0.8" stroke-linejoin="round" points="140.0,100.0 107.9,130.2 116.4,139.7 154.7,123.7"/>
+<polygon fill="#F3E5CC" stroke="#F3E5CC" stroke-width="0.8" stroke-linejoin="round" points="107.9,130.2 97.8,138.0 116.4,139.7"/>
+<polygon fill="#E0A93A" stroke="#E0A93A" stroke-width="0.8" stroke-linejoin="round" points="97.8,138.0 57.6,137.3 84.7,149.8"/>
+<polygon fill="#E2CFAF" stroke="#E2CFAF" stroke-width="0.8" stroke-linejoin="round" points="97.8,138.0 84.7,149.8 94.3,178.1"/>
+<polygon fill="#1C6A74" stroke="#1C6A74" stroke-width="0.8" stroke-linejoin="round" points="115.4,80.0 87.1,76.4 137.0,64.5"/>
+<polygon fill="#1C6A74" stroke="#1C6A74" stroke-width="0.8" stroke-linejoin="round" points="154.7,123.7 155.7,143.8 167.2,109.8"/>
+<circle cx="167.6" cy="63.3" r="4.1" fill="#14303A"/></g></svg>

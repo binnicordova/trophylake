@@ -35,7 +35,7 @@ const vendorRule = {
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*', 'dist-check/*', '.expo/*', 'coverage/*'],
+    ignores: ['dist/*', 'dist-check/*', '.expo/*', 'coverage/*', 'store-assets/*'],
   },
   {
     files: ['src/**/*.{ts,tsx,js,jsx}'],

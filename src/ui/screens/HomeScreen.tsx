@@ -356,7 +356,8 @@ export function HomeScreen() {
         promptCard={pending ? promptsCard(pending, isTodaysTrophy(lakeFor(day), pending)) : false}
       />
 
-      {showDebug && (
+      {/* EXPO_PUBLIC_HIDE_DEBUG_HUD=1 hides the overlay for store captures (.maestro/store-captures.yaml); unset in every shipped build. */}
+      {showDebug && process.env.EXPO_PUBLIC_HIDE_DEBUG_HUD !== '1' && (
         <View style={[styles.debugWrap, { top: insets.top + 64 }]} pointerEvents="box-none">
           <FpsHud />
           <Link href="/debug" style={[styles.debug, { color: palette.wood }]} testID="home-debug-link">
